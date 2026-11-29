@@ -5,6 +5,21 @@ from __future__ import annotations
 from deckdock_addon.store import Subscription
 
 FR: dict[str, str] = {
+    "ACCOUNT_RETRY_LATER": "Réessayez dans quelques instants",
+    "ACCOUNT_SIGNED_OUT": "Pas connecté à DeckDock",
+    "ACCOUNT_SIGNED_IN": "Connecté : {name}",
+    "ACCOUNT_CONNECT": "Se connecter…",
+    "ACCOUNT_DISCONNECT": "Se déconnecter",
+    "ACCOUNT_TITLE": "Connexion à DeckDock",
+    "ACCOUNT_INSTRUCTIONS": "Votre navigateur s’est ouvert. Autorisez cet Anki, en vérifiant que le code est le même.",
+    "ACCOUNT_REOPEN": "Rouvrir le navigateur",
+    "ACCOUNT_CONNECTED": "Connecté à DeckDock en tant que {name}",
+    "ACCOUNT_DENIED": "Connexion refusée.",
+    "ACCOUNT_EXPIRED": "Le code a expiré. Recommencez.",
+    "ACCOUNT_NETWORK": "Connexion impossible après trois essais. Vérifiez le réseau et recommencez.",
+    "ACCOUNT_ERROR": "Impossible de se connecter à DeckDock. Vérifiez l’adresse du hub dans la configuration et réessayez.",
+    "ACCOUNT_STORAGE_ERROR": "Impossible d’enregistrer ou d’effacer la connexion dans ce profil. Vérifiez les droits et l’espace disque.",
+    "ACCOUNT_BUSY": "Connexion en cours…",
     "MENU": "DeckDock",
     "WINDOW_TITLE": "DeckDock",
     "COLUMN_DECK": "Deck",
@@ -100,6 +115,21 @@ FR: dict[str, str] = {
 }
 
 EN: dict[str, str] = {
+    "ACCOUNT_RETRY_LATER": "Try again in a moment",
+    "ACCOUNT_SIGNED_OUT": "Not connected to DeckDock",
+    "ACCOUNT_SIGNED_IN": "Connected: {name}",
+    "ACCOUNT_CONNECT": "Connect…",
+    "ACCOUNT_DISCONNECT": "Disconnect",
+    "ACCOUNT_TITLE": "Connect to DeckDock",
+    "ACCOUNT_INSTRUCTIONS": "Your browser has opened. Authorize this Anki, checking that the code is the same.",
+    "ACCOUNT_REOPEN": "Reopen browser",
+    "ACCOUNT_CONNECTED": "Connected to DeckDock as {name}",
+    "ACCOUNT_DENIED": "Connection denied.",
+    "ACCOUNT_EXPIRED": "The code expired. Please try again.",
+    "ACCOUNT_NETWORK": "Connection failed after three attempts. Check your network and try again.",
+    "ACCOUNT_ERROR": "Could not connect to DeckDock. Check the hub address in the configuration and try again.",
+    "ACCOUNT_STORAGE_ERROR": "Could not save or remove the connection in this profile. Check permissions and available disk space.",
+    "ACCOUNT_BUSY": "Connecting…",
     "MENU": "DeckDock",
     "WINDOW_TITLE": "DeckDock",
     "COLUMN_DECK": "Deck",

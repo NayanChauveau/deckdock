@@ -224,3 +224,65 @@ def test_apply_changes_cover_tags_and_config() -> None:
     for name in ("card", "note", "deck", "notetype", "tag", "config"):
         assert getattr(changes, name), name
     assert changes.browser_table and changes.study_queues
+
+
+# The account flow is pure too: no QApplication, real profile or network is needed.
+def test_account_banner_hidden_until_hub_is_configured() -> None:
+    from deckdock_addon.account import account_banner
+    from deckdock_addon.token_store import StoredToken
+
+    assert account_banner("", None, "fr") is None
+    assert account_banner("https://hub.test", None, "fr") == (
+        "Pas connecté à DeckDock",
+        "Se connecter…",
+    )
+    stored = StoredToken("dda_" + "a" * 43, "https://hub.test", "demo")
+    assert account_banner("https://hub.test", stored, "fr") == (
+        "Connecté : demo",
+        "Se déconnecter",
+    )
+    assert account_banner("https://hub.test", stored, "en") == (
+        "Connected: demo",
+        "Disconnect",
+    )
+
+
+def test_connect_flow_slows_down_and_never_saves_after_cancel_or_profile_change() -> (
+    None
+):
+    from pathlib import Path
+
+    from deckdock_addon.account import (
+        ConnectFlow,
+        PollResult,
+        next_interval,
+        should_save,
+    )
+
+    assert next_interval(5, PollResult("pending")) == 5
+    assert next_interval(5, PollResult("slow_down")) == 10
+    assert next_interval(10, PollResult("slow_down")) == 15
+    assert should_save(Path("A"), Path("A"), False)
+    assert not should_save(Path("A"), Path("B"), False)
+    assert not should_save(Path("A"), Path("A"), True)
+    flow = ConnectFlow(Path("A"), deadline=600, interval=5)
+    assert flow.active(Path("A"), now=10)
+    assert not flow.active(Path("A"), now=601)
+    assert not flow.active(Path("B"), now=10)
+    assert not flow.network_failure()
+    assert not flow.network_failure()
+    assert flow.network_failure()
+    flow.received(PollResult("pending"))
+    assert not flow.network_failure()
+    flow.cancelled = True
+    assert not flow.active(Path("A"), now=10)
+
+
+def test_startup_identity_decision_clears_only_an_invalid_token_without_message() -> (
+    None
+):
+    from deckdock_addon.account import identity_decision
+
+    assert identity_decision(None, network_error=False) == "clear"
+    assert identity_decision(None, network_error=True) == "keep"
+    assert identity_decision("demo", network_error=False) == "update"

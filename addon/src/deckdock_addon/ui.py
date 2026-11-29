@@ -10,12 +10,15 @@ profile closes, so a callback from before that moment does nothing.
 
 from __future__ import annotations
 
+import socket
 import traceback
 import uuid
 from collections.abc import Callable, Sequence
+from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic
 from typing import cast, final, override
 
 from anki.collection import Collection, OpChanges
@@ -24,6 +27,7 @@ from aqt.operations import CollectionOp, QueryOp
 from aqt.qt import (
     QAbstractItemView,
     QAction,
+    QDesktopServices,
     QDialog,
     QHBoxLayout,
     QHeaderView,
@@ -38,6 +42,7 @@ from aqt.qt import (
     QTableWidgetItem,
     QTimer,
     QToolButton,
+    QUrl,
     QVBoxLayout,
     QWidget,
     qconnect,  # pyright: ignore[reportUnknownVariableType]
@@ -50,7 +55,7 @@ from aqt.utils import (
     tooltip,
 )
 
-from deckdock_addon import strings
+from deckdock_addon import account, strings
 from deckdock_addon.adapter import (
     RECEIVED_WRITE_FAILED,
     ApplyRefusedError,
@@ -95,6 +100,7 @@ from deckdock_addon.store import (
 from deckdock_addon.store import (
     replace as replace_subscription,
 )
+from deckdock_addon.token_store import StoredToken, TokenStore
 
 DEFAULT_INTERVAL_HOURS = 24
 STARTUP_DELAY_MS = 1500
@@ -282,6 +288,9 @@ _modals: list[QDialog] = []
 _startup_started = False
 _busy = False
 _epoch = 0
+_account_generation = 0
+_account_starting = False
+_connect_dialog: ConnectDialog | None = None
 
 
 def _info(text: str, *, parent: QWidget, title: str) -> None:
@@ -410,6 +419,7 @@ def _forget(dialog: QDialog) -> None:
 def register() -> None:
     gui_hooks.main_window_did_init.append(_add_menu)
     gui_hooks.profile_did_open.append(_schedule_startup)
+    gui_hooks.profile_did_open.append(_account_opened)
     gui_hooks.profile_will_close.append(_close_profile)
 
 
@@ -433,9 +443,11 @@ def open_manager(*_args: object) -> None:
 
 
 def _close_profile() -> None:
-    global _startup_started, _epoch, _dialog
+    global _startup_started, _epoch, _dialog, _account_generation, _account_starting
     _startup_started = False
     _epoch += 1
+    _account_generation += 1
+    _account_starting = False
     _set_busy(False)
     for modal in _modals.copy():
         modal.reject()
@@ -789,12 +801,38 @@ class ManagerDialog(QDialog):
             buttons.addWidget(button)
         buttons.addStretch()
         content = QVBoxLayout()
+        self.account_bar = QWidget()
+        account_layout = QHBoxLayout(self.account_bar)
+        account_layout.setContentsMargins(0, 0, 0, 0)
+        self.account_label = QLabel()
+        self.account_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.account_label.setWordWrap(True)
+        self.account_button = QPushButton()
+        qconnect(self.account_button.clicked, _account_clicked)
+        account_layout.addWidget(self.account_label, 1)
+        account_layout.addWidget(self.account_button)
+        content.addWidget(self.account_bar)
         content.addWidget(self.table)
         content.addWidget(self.empty)
         layout = QHBoxLayout(self)
         layout.addLayout(content, 1)
         layout.addLayout(buttons)
         self.refresh()
+
+    def refresh_account(self) -> None:
+        hub = _hub_url()
+        stored = _stored_account(hub)
+        banner = account.account_banner(hub, stored, strings.language())
+        self.account_bar.setVisible(banner is not None)
+        if banner is not None:
+            label, button = banner
+            self.account_label.setText(label)
+            self.account_button.setText(
+                strings.ACCOUNT_BUSY if _account_starting else button
+            )
+            self.account_button.setEnabled(
+                not _account_starting and _connect_dialog is None
+            )
 
     def _buttons(self) -> tuple[QPushButton, ...]:
         return (
@@ -816,6 +854,7 @@ class ManagerDialog(QDialog):
             button.setEnabled(enabled)
 
     def refresh(self) -> None:
+        self.refresh_account()
         catalog = _read_catalog()
         selected = set(self._selected_ids())
         subs = () if catalog is None else catalog.subscriptions
@@ -1194,3 +1233,326 @@ class AddDialog(QDialog):
             self.accept()
 
         self._run(fetch, got)
+
+
+# --- profile account (no credential ever enters the collection config) ------------
+
+
+def _hub_url() -> str:
+    config = mw.addonManager.getConfig(mw.addonManager.addonFromModule(__name__))
+    if isinstance(config, dict):
+        value = cast(dict[str, object], config).get("hub_url")
+        if isinstance(value, str):
+            return value.strip().rstrip("/")
+    return ""
+
+
+def _stored_account(hub: str) -> StoredToken | None:
+    if not hub or _collection() is None:
+        return None
+    return TokenStore(_profile_dir() / "deckdock").load(hub)
+
+
+def _refresh_account() -> None:
+    if _dialog is not None:
+        _dialog.refresh_account()
+
+
+def _account_work[T](
+    op: Callable[[], T], complete: Callable[[T | account.AccountError], None]
+) -> None:
+    """No collection lock, no secret-bearing exception in Anki's background error handler."""
+
+    def work() -> T | account.AccountError:
+        try:
+            return op()
+        except account.AccountError as exc:
+            return exc
+        except Exception:  # noqa: BLE001 - sanitize unexpected transport failures too
+            return account.AccountError("network")
+
+    def done(future: Future[T | account.AccountError]) -> None:
+        complete(future.result())
+
+    # aqt exposes this API without its Future type parameter.
+    _ = mw.taskman.run_in_background(work, done, uses_collection=False)  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+
+
+def _account_opened() -> None:
+    hub = _hub_url()
+    stored = _stored_account(hub)
+    if stored is None:
+        return
+    epoch, generation, collection, profile = (
+        _epoch,
+        _account_generation,
+        _collection(),
+        _profile_dir(),
+    )
+    store = TokenStore(profile / "deckdock")
+
+    def identified(result: str | None | account.AccountError) -> None:
+        if (
+            _stale(epoch, collection)
+            or generation != _account_generation
+            or _hub_url() != hub
+            or _profile_dir() != profile
+        ):
+            return
+        current = store.load(hub)
+        if current is None or current.token != stored.token:
+            return
+        decision = account.identity_decision(
+            None if isinstance(result, account.AccountError) else result,
+            network_error=isinstance(result, account.AccountError),
+        )
+        try:
+            if decision == "clear":
+                store.clear()
+            elif (
+                decision == "update"
+                and isinstance(result, str)
+                and result != stored.name
+            ):
+                store.save(replace(stored, name=result))
+        except OSError:
+            pass  # A name refresh is optional; no noise during profile opening.
+        _refresh_account()
+
+    _account_work(lambda: account.whoami(hub, stored.token), identified)
+
+
+def _account_clicked() -> None:
+    if _collection() is None or _account_starting or _connect_dialog is not None:
+        return
+    hub = _hub_url()
+    stored = _stored_account(hub)
+    if stored is not None:
+        _disconnect_account(stored)
+    elif hub:
+        _start_connect(hub)
+
+
+def _disconnect_account(stored: StoredToken) -> None:
+    global _account_generation
+    _account_generation += 1
+    # Forget immediately, even if the hub is offline or this profile closes while revoking.
+    try:
+        TokenStore(_profile_dir() / "deckdock").clear()
+    except OSError:
+        _warn_later(strings.ACCOUNT_STORAGE_ERROR)
+    _refresh_account()
+    _account_work(
+        lambda: account.revoke(stored.hub_url, stored.token), lambda _result: None
+    )
+
+
+def _start_connect(hub: str) -> None:
+    global _account_starting, _account_generation
+    _account_generation += 1
+    _account_starting = True
+    epoch, generation, collection, profile = (
+        _epoch,
+        _account_generation,
+        _collection(),
+        _profile_dir(),
+    )
+    started_at = monotonic()
+    lang = strings.language()
+    name = account.device_name(
+        socket.gethostname().split(".")[0], mw.pm.name or profile.name, lang
+    )
+    _refresh_account()
+
+    def started(result: account.DeviceStart | account.AccountError) -> None:
+        global _account_starting, _connect_dialog
+        if _stale(epoch, collection) or generation != _account_generation:
+            return
+        _account_starting = False
+        if _hub_url() != hub or _profile_dir() != profile:
+            _refresh_account()
+            return
+        if isinstance(result, account.AccountError):
+            _refresh_account()
+            _warn_later(
+                strings.ACCOUNT_RETRY_LATER
+                if result.code == "rate_limited"
+                else strings.ACCOUNT_ERROR
+            )
+            return
+        dialog = ConnectDialog(
+            _dialog or _parent(),
+            hub,
+            result,
+            profile,
+            epoch,
+            generation,
+            collection,
+            started_at,
+        )
+        _connect_dialog = dialog
+        _track(dialog)
+
+        def finished(_result: int) -> None:
+            global _connect_dialog
+            if _connect_dialog is dialog:
+                _connect_dialog = None
+                _refresh_account()
+
+        qconnect(dialog.finished, finished)
+        _refresh_account()
+        dialog.open()
+        dialog.open_browser()
+
+    _account_work(lambda: account.start_authorization(hub, name), started)
+
+
+@final
+class ConnectDialog(QDialog):
+    def __init__(
+        self,
+        parent: QWidget,
+        hub: str,
+        grant: account.DeviceStart,
+        profile: Path,
+        epoch: int,
+        generation: int,
+        collection: Collection | None,
+        started_at: float,
+    ) -> None:
+        super().__init__(parent)
+        self._hub = hub
+        self._grant = grant
+        self._epoch = epoch
+        self._generation = generation
+        self._collection = collection
+        self._polling = False
+        self._flow = account.ConnectFlow(
+            profile, started_at + grant.expires_in, grant.interval
+        )
+        self.setWindowTitle(strings.ACCOUNT_TITLE)
+        self.resize(480, 240)
+        code = QLabel(grant.user_code)
+        code.setTextFormat(Qt.TextFormat.PlainText)
+        code.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        code.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        font = code.font()
+        font.setPointSize(24)
+        font.setBold(True)
+        code.setFont(font)
+        instructions = QLabel(strings.ACCOUNT_INSTRUCTIONS)
+        instructions.setWordWrap(True)
+        reopen = QPushButton(strings.ACCOUNT_REOPEN)
+        cancel = QPushButton(strings.CANCEL)
+        qconnect(reopen.clicked, self.open_browser)
+        qconnect(cancel.clicked, self.reject)
+        buttons = QHBoxLayout()
+        buttons.addWidget(reopen)
+        buttons.addWidget(cancel)
+        layout = QVBoxLayout(self)
+        layout.addWidget(code)
+        layout.addWidget(instructions)
+        layout.addLayout(buttons)
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.setInterval(grant.interval * 1000)
+        qconnect(self._timer.timeout, self._poll)
+        self._expiry = QTimer(self)
+        self._expiry.setSingleShot(True)
+        qconnect(self._expiry.timeout, self._expired)
+        self._timer.start()
+        self._expiry.start(max(0, int((self._flow.deadline - monotonic()) * 1000)))
+
+    @override
+    def done(self, a0: int) -> None:
+        self._flow.cancelled = True
+        self._timer.stop()
+        self._expiry.stop()
+        super().done(a0)
+
+    def _same_profile(self) -> bool:
+        return (
+            not self._flow.cancelled
+            and not _stale(self._epoch, self._collection)
+            and self._generation == _account_generation
+            and _hub_url() == self._hub
+            and account.should_save(self._flow.started_profile, _profile_dir(), False)
+        )
+
+    def _active(self) -> bool:
+        return self._same_profile() and self._flow.active(
+            _profile_dir(), now=monotonic()
+        )
+
+    def open_browser(self) -> None:
+        if self._active():
+            _ = QDesktopServices.openUrl(QUrl(self._grant.url))
+
+    def _finish(self, message: str) -> None:
+        self.reject()
+        _warn_later(message)
+
+    def _expired(self) -> None:
+        if self._same_profile():
+            self._finish(strings.ACCOUNT_EXPIRED)
+
+    def _poll(self) -> None:
+        if not self._active():
+            if self._same_profile():
+                self._expired()
+            else:
+                self.reject()
+            return
+        if self._polling:
+            return
+        self._polling = True
+        _account_work(
+            lambda: account.poll_once(self._hub, self._grant.device_code),
+            self._received,
+        )
+
+    def _received(self, result: account.PollResult | account.AccountError) -> None:
+        if not self._active():
+            return  # Cancel, close, expiry, configuration change or profile switch: never save.
+        self._polling = False
+        if isinstance(result, account.AccountError):
+            if result.code != "network":
+                self._finish(
+                    strings.ACCOUNT_RETRY_LATER
+                    if result.code == "rate_limited"
+                    else strings.ACCOUNT_ERROR
+                )
+            elif self._flow.network_failure():
+                self._finish(strings.ACCOUNT_NETWORK)
+            else:
+                self._timer.start(self._flow.interval * 1000)
+            return
+        self._flow.received(result)
+        self._timer.setInterval(self._flow.interval * 1000)
+        if result.status in {"pending", "slow_down"}:
+            self._timer.start()
+            return
+        if result.status == "denied":
+            self._finish(strings.ACCOUNT_DENIED)
+        elif result.status == "expired":
+            self._finish(strings.ACCOUNT_EXPIRED)
+        elif result.token is not None and result.name is not None:
+            stored = StoredToken(result.token, self._hub, result.name)
+            try:
+                TokenStore(self._flow.started_profile / "deckdock").save(stored)
+            except OSError:
+                _account_work(
+                    lambda: account.revoke(stored.hub_url, stored.token),
+                    lambda _result: None,
+                )
+                self._finish(strings.ACCOUNT_STORAGE_ERROR)
+                return
+            self.accept()
+            _refresh_account()
+            mw.raise_()
+            mw.activateWindow()
+            tooltip(
+                strings.text("ACCOUNT_CONNECTED").format(name=result.name),
+                parent=_parent(),
+            )

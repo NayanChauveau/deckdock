@@ -19,6 +19,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from deckdock.format import MAX_MEDIA_BYTES, CompiledDeck, MediaEntry, check_deck
 
+from deckdock_addon.account_security import AccountError, check_hub_url
+
 USER_AGENT = "DeckDock"
 TIMEOUT_SECONDS = 30
 MAX_REDIRECTS = 5
@@ -324,3 +326,47 @@ def fetch_media(
     ):
         raise SourceError("sha_mismatch", entry["filename"])
     return body
+
+
+# Account calls are independent of subscription fetching: POST, a shorter timeout,
+# loopback HTTP for development, and no redirect at all (not even to HTTPS).
+def _account_opener(request: Request) -> RawResponse:
+    return cast(RawResponse, build_opener(_NoRedirect).open(request, timeout=15))
+
+
+def account_transport(
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    body: bytes | None,
+    *,
+    opener: Opener = _account_opener,
+) -> tuple[int, dict[str, str], bytes]:
+    if check_hub_url(url) is not None:
+        raise AccountError("insecure_url")
+    if urlsplit(url).scheme == "https":
+        _require_https(url, "https_required")
+    try:
+        request = Request(
+            url, data=body, headers={"User-Agent": USER_AGENT, **headers}, method=method
+        )
+        try:
+            response = opener(request)
+        except HTTPError as exc:
+            response = cast(RawResponse, cast(object, exc))
+        try:
+            status = response.status
+            if 300 <= status < 400:
+                raise AccountError("redirect")
+            response_headers = _lower(response.headers)
+            if int(response_headers.get("content-length", "0")) > 65536:
+                raise AccountError("bad_response")
+            return status, response_headers, _read_capped(response, 65536)
+        finally:
+            response.close()
+    except AccountError:
+        raise
+    except SourceError:
+        raise AccountError("bad_response") from None
+    except (URLError, OSError, http.client.HTTPException, ValueError):
+        raise AccountError("network") from None
