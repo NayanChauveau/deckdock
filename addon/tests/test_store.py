@@ -518,3 +518,27 @@ def test_received_file_falls_back_to_the_pre_rename_name(tmp_path: Path) -> None
     assert store.read_received(path, "v1", "s1") == R1
     assert store.write_received(path, "deck-1", "fr", "v2", R1, subscription="s1")
     assert path.exists()  # written under the new name only
+
+
+def test_protected_round_trip() -> None:
+    sub = make_sub(protected=("g2", "g1"))
+    payload = store.dump_catalog(Catalog((sub,)))
+    dumped = cast(list[dict[str, Any]], payload["subscriptions"])
+    assert dumped[0]["protected"] == ["g1", "g2"]
+    assert json.loads(json.dumps(payload)) == payload
+    assert store.load_catalog(payload).subscriptions[0].protected == ("g1", "g2")
+
+
+def test_old_catalog_without_protected_loads() -> None:
+    payload = store.dump_catalog(Catalog((make_sub(),)))
+    dumped = cast(list[dict[str, Any]], payload["subscriptions"])
+    del dumped[0]["protected"]
+    assert store.load_catalog(payload).subscriptions[0].protected == ()
+
+
+def test_protected_must_be_strings() -> None:
+    payload = store.dump_catalog(Catalog((make_sub(),)))
+    dumped = cast(list[dict[str, Any]], payload["subscriptions"])
+    dumped[0]["protected"] = [1]
+    with pytest.raises(ValueError, match="subscription"):
+        _ = store.load_catalog(payload)
