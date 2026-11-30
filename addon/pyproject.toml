@@ -1,7 +1,7 @@
 [project]
-name = "deckdock-addon"
+name = "engrami-addon"
 version = "0.1.0"
-description = "Anki add-on that installs and updates decks published in the deckdock/1 format"
+description = "Anki add-on that installs and updates decks published in the engrami/1 format"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.13"
 dependencies = []
@@ -12,7 +12,7 @@ dev = [
     "ruff",
     "basedpyright",
     "anki==26.9.4",
-    "deckdock",
+    "engrami",
     "aqt==26.9.4",
 ]
 
@@ -21,18 +21,18 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/deckdock_addon"]
+packages = ["src/engrami_addon"]
 
 [tool.uv.sources]
-deckdock = { path = "../cli", editable = true }
+engrami = { path = "../cli", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
 
 [tool.ruff]
-extend-exclude = ["src/deckdock_addon/vendor"]
+extend-exclude = ["src/engrami_addon/vendor"]
 
 [tool.basedpyright]
 include = ["src", "tests"]
-exclude = ["src/deckdock_addon/vendor"]
+exclude = ["src/engrami_addon/vendor"]

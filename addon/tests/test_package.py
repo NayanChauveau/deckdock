@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def _load_package_script() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
-        "deckdock_package_script", ROOT / "scripts" / "package.py"
+        "engrami_package_script", ROOT / "scripts" / "package.py"
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -29,11 +29,11 @@ def test_package_contains_addon_files_only(tmp_path: Path) -> None:
 
     # Stray files that must never end up in the package, in a copy of the
     # source tree (never in the real one).
-    pkg = tmp_path / "deckdock_addon"
-    _ = shutil.copytree(ROOT / "src" / "deckdock_addon", pkg)
+    pkg = tmp_path / "engrami_addon"
+    _ = shutil.copytree(ROOT / "src" / "engrami_addon", pkg)
     for path in (
         pkg / "meta.json",
-        pkg / "_deckdock_tmp.json",
+        pkg / "_engrami_tmp.json",
         pkg / "stray.pyc",
         pkg / "tests" / "test_x.py",
         pkg / ".venv" / "pyvenv.cfg",
@@ -43,7 +43,7 @@ def test_package_contains_addon_files_only(tmp_path: Path) -> None:
     build = cast(Callable[..., Path], getattr(script, "build"))  # noqa: B009
     out = build(tmp_path / "dist", package=pkg)
 
-    assert out.name == f"deckdock-{version}.ankiaddon"
+    assert out.name == f"engrami-{version}.ankiaddon"
     with zipfile.ZipFile(out) as zf:
         names = set(zf.namelist())
 
@@ -57,10 +57,10 @@ def test_package_contains_addon_files_only(tmp_path: Path) -> None:
         "store.py",
         "strings.py",
         "ui.py",
-        "vendor/deckdock/__init__.py",
+        "vendor/engrami/__init__.py",
     ):
         assert required in names, required
-    assert any(n.startswith("vendor/deckdock/") for n in names)
+    assert any(n.startswith("vendor/engrami/") for n in names)
     for name in names:
         parts = name.split("/")
         assert "__pycache__" not in parts
@@ -68,5 +68,5 @@ def test_package_contains_addon_files_only(tmp_path: Path) -> None:
         assert ".venv" not in parts
         assert not name.endswith(".pyc")
         assert parts[-1] != "meta.json"
-        assert not parts[-1].startswith("_deckdock_")
-        assert not name.startswith("deckdock_addon/")
+        assert not parts[-1].startswith("_engrami_")
+        assert not name.startswith("engrami_addon/")

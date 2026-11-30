@@ -1,6 +1,6 @@
 import pytest
 
-from deckdock.format.emoji import is_single_emoji
+from engrami.format.emoji import is_single_emoji
 
 ACCEPTED = [
     "📚",

@@ -2,7 +2,7 @@ from typing import Literal
 
 import pytest
 
-from deckdock_addon.follow_sync import (
+from engrami_addon.follow_sync import (
     RemoteFollow,
     SyncPlan,
     hub_addresses,
@@ -13,11 +13,11 @@ from deckdock_addon.follow_sync import (
     should_sync,
     without_pending,
 )
-from deckdock_addon.store import Subscription
+from engrami_addon.store import Subscription
 
-HUB = "https://deckdock.example/"
-A = "https://deckdock.example/d/demo/verbs/fr/"
-B = "https://deckdock.example/d/demo/verbs/en/"
+HUB = "https://engrami.example/"
+A = "https://engrami.example/d/demo/verbs/fr/"
+B = "https://engrami.example/d/demo/verbs/en/"
 
 
 def _remote(
@@ -70,8 +70,8 @@ def test_already_present_subscription_is_not_installed_again() -> None:
 @pytest.mark.parametrize(
     "local_address",
     [
-        "HTTPS://DeckDock.Example/d/demo/verbs/fr/",
-        "https://deckdock.example/d/demo/verbs/fr",
+        "HTTPS://Engrami.Example/d/demo/verbs/fr/",
+        "https://engrami.example/d/demo/verbs/fr",
     ],
 )
 def test_host_case_and_trailing_slash_are_equal(local_address: str) -> None:
@@ -92,13 +92,13 @@ def test_empty_known_never_unsubscribes() -> None:
 
 def test_duplicate_remote_entries_install_once() -> None:
     first = _remote(A)
-    dup = _remote("https://DeckDock.example/d/demo/verbs/fr")
+    dup = _remote("https://Engrami.example/d/demo/verbs/fr")
     plan = plan_sync([first, dup], [], HUB, frozenset())
     assert plan.to_install == (first,)
 
 
 def test_known_matching_is_normalized() -> None:
-    known = frozenset({"https://DECKDOCK.example/d/demo/verbs/fr"})
+    known = frozenset({"https://ENGRAMI.example/d/demo/verbs/fr"})
     plan = plan_sync([], [_sub(A, "s9")], HUB, known)
     assert plan.to_unsubscribe == ("s9",)
 
@@ -115,12 +115,12 @@ def test_normalize_address() -> None:
     ("url", "expected"),
     [
         (A, True),
-        ("HTTPS://DECKDOCK.example/d/a/b/c", True),
-        ("http://deckdock.example/d/a/b/c/", False),
+        ("HTTPS://ENGRAMI.example/d/a/b/c", True),
+        ("http://engrami.example/d/a/b/c/", False),
         ("https://other.example/d/a/b/c/", False),
-        ("https://deckdock.example/d/a/b/", False),
-        ("https://deckdock.example/d/a/b/c/d/", False),
-        ("https://deckdock.example/x/a/b/c/", False),
+        ("https://engrami.example/d/a/b/", False),
+        ("https://engrami.example/d/a/b/c/d/", False),
+        ("https://engrami.example/x/a/b/c/", False),
     ],
 )
 def test_is_hub_address(url: str, expected: bool) -> None:
@@ -146,7 +146,7 @@ def test_should_sync(
 def test_pending_removals_are_not_installed_again() -> None:
     remote = [_remote(A), _remote(B, edition="en")]
     kept = without_pending(
-        remote, frozenset({"https://DECKDOCK.example/d/demo/verbs/fr"})
+        remote, frozenset({"https://ENGRAMI.example/d/demo/verbs/fr"})
     )
     assert kept == [remote[1]]
     assert plan_sync(kept, [], HUB, frozenset()).to_install == (remote[1],)
@@ -161,8 +161,8 @@ def test_pending_actions_compare_follow_and_removal_times() -> None:
     removed = "2026-11-28T10:00:00+00:00"
     older = RemoteFollow(A, "verbs", "fr", "Verbs", "available", "2026-11-27T10:00:00Z")
     newer = RemoteFollow(B, "verbs", "en", "Verbs", "available", "2026-11-29T10:00:00Z")
-    gone = "https://deckdock.example/d/demo/gone/fr/"
-    unknown_time = "https://deckdock.example/d/demo/x/fr/"
+    gone = "https://engrami.example/d/demo/gone/fr/"
+    unknown_time = "https://engrami.example/d/demo/x/fr/"
     no_time = RemoteFollow(unknown_time, "x", "fr", "X", "available")
     to_delete, resolved = pending_actions(
         [older, newer, no_time],

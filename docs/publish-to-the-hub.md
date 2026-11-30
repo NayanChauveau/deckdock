@@ -1,8 +1,8 @@
-# Publish to the DeckDock hub
+# Publish to the Engrami hub
 
-The DeckDock hub hosts decks in the `deckdock/1` format. Learners paste a deck's address into the
-DeckDock Anki add-on, and the catalogue lists approved decks. This guide shows how to publish a deck
-from a repository created with [deckdock-template](https://github.com/NayanChauveau/deckdock-template)
+The Engrami hub hosts decks in the `engrami/1` format. Learners paste a deck's address into the
+Engrami Anki add-on, and the catalogue lists approved decks. This guide shows how to publish a deck
+from a repository created with [engrami-template](https://github.com/NayanChauveau/engrami-template)
 (or any repository whose CI produces `dist/<edition>/deck.json`).
 
 ## Before you start
@@ -10,7 +10,7 @@ from a repository created with [deckdock-template](https://github.com/NayanChauv
 - A deck repository that compiles to `dist/<edition>/deck.json` (and `dist/<edition>/media/`).
 - The hub's address (`https://...`, no trailing path). The hub operator gives it to you. Plain
   `http` is accepted only for `localhost`, for local testing.
-- The workflow's publish step uses the `publish` command of `NayanChauveau/deckdock/action@v0`. The
+- The workflow's publish step uses the `publish` command of `NayanChauveau/engrami/action@v0`. The
   step needs a version of action v2 that includes the `publish` command; the hub operator
   confirms it is available.
 
@@ -23,14 +23,14 @@ from a repository created with [deckdock-template](https://github.com/NayanChauv
    3 to 30 characters, lowercase letters, digits and single dashes, and some names are reserved.
    **The handle cannot be changed once chosen**; if you made a typo, ask the hub admin.
 3. **Create a deck.** In your decks page (`/compte/decks`), enter a deck id. It must be the same as
-   `deck.id` in your `deckdock.yaml`: the hub refuses an upload whose `deck.id` differs from the
+   `deck.id` in your `engrami.yaml`: the hub refuses an upload whose `deck.id` differs from the
    token's deck.
-4. **Copy the token.** It starts with `ddk_` and is shown **once**, right after the deck is created.
+4. **Copy the token.** It starts with `enk_` and is shown **once**, right after the deck is created.
    Copy it before leaving the page; the hub keeps only its hash. If you lose it, regenerate it (see
    below).
 5. **Configure your deck repository** (Settings, Secrets and variables, Actions):
-   - secret `DECKDOCK_TOKEN`: the token;
-   - variable `DECKDOCK_HUB_URL`: the hub's address, as shown on your deck's page.
+   - secret `ENGRAMI_TOKEN`: the token;
+   - variable `ENGRAMI_HUB_URL`: the hub's address, as shown on your deck's page.
 6. **Push to `main`.** The template's `Deck` workflow runs the tests, compiles, checks, and then
    publishes each edition to the hub. The publish step only runs on pushes to `main`, and only when
    both the secret and the variable exist.
@@ -41,7 +41,7 @@ Without the secret and the variable, the workflow behaves as before and publishe
 
 For each folder `dist/<edition>/` that contains a `deck.json`, the action uploads a `tar.gz` to
 `POST <hub>/api/publish/<edition>`, in alphabetical order, and stops at the first edition that fails.
-The hub checks the upload with `deckdock check` and replies; errors show up in the workflow log as
+The hub checks the upload with `engrami check` and replies; errors show up in the workflow log as
 `::error::<where>: <message>`, one per problem.
 
 | Situation | Result |
@@ -52,13 +52,13 @@ The hub checks the upload with `deckdock check` and replies; errors show up in t
 | Same edition and version, different files | Refused (409). A new push generates a new version. |
 | `deck.version` is `"dev"` | Refused (422). Only CI-generated versions are accepted, so publish from CI, not from a local build. |
 | `deck.id` differs from the token's deck, or `deck.edition` from the address | Refused (409). |
-| Unreadable archive, extra files, unsafe paths, a `deck.json` that fails `deckdock check` | Refused (422), with the checker's messages. |
+| Unreadable archive, extra files, unsafe paths, a `deck.json` that fails `engrami check` | Refused (422), with the checker's messages. |
 | Removing, renaming or reordering a notetype's fields, adding or removing templates, changing `kind` | Refused (409): the structure of a published notetype is frozen. Create a new notetype (new `id`) instead. |
 | Adding a field at the **end** of a notetype | Accepted with a warning: subscribers will need a full AnkiWeb sync. |
 | Hidden deck | Refused (410). |
 
 Text, tags, notes, template text and CSS can change freely. See "Changing a published notetype" in the
-[format specification](../spec/deckdock-1.md).
+[format specification](../spec/engrami-1.md).
 
 ### Limits
 
@@ -75,15 +75,15 @@ Text, tags, notes, template text and CSS can change freely. See "Changing a publ
 
 ## Publishing without GitHub Actions
 
-The Action is not required: any machine with the deckdock library (0.3.0 or later) can publish a
+The Action is not required: any machine with the engrami library (0.3.0 or later) can publish a
 compiled `dist/` folder.
 
 ```sh
-export DECKDOCK_TOKEN=ddk_...        # the deck's token; never put it in a file you share
-deckdock publish dist --hub https://<hub>
+export ENGRAMI_TOKEN=enk_...        # the deck's token; never put it in a file you share
+engrami publish dist --hub https://<hub>
 ```
 
-- `--hub` defaults to the `DECKDOCK_HUB_URL` environment variable. It must be https (plain http
+- `--hub` defaults to the `ENGRAMI_HUB_URL` environment variable. It must be https (plain http
   is accepted for `localhost` only), and redirects are never followed, so the token cannot leak.
 - Every `dist/<edition>/deck.json` is sent as its own archive; publishing stops at the first
   edition the hub refuses, with the hub's errors on stderr and exit code 1.
@@ -108,7 +108,7 @@ a preview of up to five notes.
 ## Token: regenerate or revoke
 
 On your deck's page, **Regenerate** gives a new token (shown once) and the old one stops working
-immediately; update the `DECKDOCK_TOKEN` secret. **Revoke** disables the token until you regenerate
+immediately; update the `ENGRAMI_TOKEN` secret. **Revoke** disables the token until you regenerate
 one. Both ask for a confirmation. If a token leaks, regenerate it.
 
 ## Hidden decks and deleted accounts

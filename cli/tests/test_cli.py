@@ -7,13 +7,13 @@ from typing import cast
 
 import pytest
 
-from deckdock import __version__
-from deckdock.cli import main
+from engrami import __version__
+from engrami.cli import main
 
 
 def test_version_flag(capsys: pytest.CaptureFixture[str]):
     assert main(["--version"]) == 0
-    assert capsys.readouterr().out.strip() == f"deckdock {__version__}"
+    assert capsys.readouterr().out.strip() == f"engrami {__version__}"
 
 
 def test_unknown_command_exits_2():
@@ -78,14 +78,14 @@ def test_check_json_output(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture
     ]
 
 
-def test_python_dash_m_deckdock():
+def test_python_dash_m_engrami():
     result = subprocess.run(
-        [sys.executable, "-m", "deckdock", "--version"],
+        [sys.executable, "-m", "engrami", "--version"],
         capture_output=True,
         text=True,
         check=True,
     )
-    assert result.stdout.strip() == f"deckdock {__version__}"
+    assert result.stdout.strip() == f"engrami {__version__}"
 
 
 def _compat_files(tmp_path: pathlib.Path, previous: object, new: object) -> list[str]:

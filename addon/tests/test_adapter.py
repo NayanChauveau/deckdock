@@ -14,10 +14,10 @@ from anki.decks import DeckId
 from anki.models import NotetypeId
 from anki.notes import Note as AnkiNote
 from anki.notes import NoteId
-from deckdock.format import CompiledDeck, Note
+from engrami.format import CompiledDeck, Note
 
-from deckdock_addon import adapter
-from deckdock_addon.adapter import (
+from engrami_addon import adapter
+from engrami_addon.adapter import (
     ApplyRefusedError,
     PartialApplyError,
     apply_plan,
@@ -27,15 +27,15 @@ from deckdock_addon.adapter import (
     update_subscription,
     with_received,
 )
-from deckdock_addon.engine import (
+from engrami_addon.engine import (
     DELETED_TAG,
     RECEIVED_MISSING,
     Plan,
     make_plan,
     summary_lines,
 )
-from deckdock_addon.sources import SourceError, fetch_deck
-from deckdock_addon.store import (
+from engrami_addon.sources import SourceError, fetch_deck
+from engrami_addon.store import (
     Catalog,
     Subscription,
     full_versions_path,
@@ -56,7 +56,7 @@ from tests.conftest import (
     png_bytes,
 )
 
-LABEL = "DeckDock: update Hello World"
+LABEL = "Engrami: update Hello World"
 
 
 def run(
@@ -606,7 +606,7 @@ def test_write_media_never_overwrites(col: Collection) -> None:
     assert media["h.png"].sha256 == media_entry("h.png", data)["sha256"]
 
 
-def deckdock_notetypes(col: Collection) -> list[str]:
+def engrami_notetypes(col: Collection) -> list[str]:
     return sorted(
         x.name for x in col.models.all_names_and_ids() if x.name.startswith("Hello")
     )
@@ -636,7 +636,7 @@ def test_filtered_deck_clash_refused_before_any_write(
         _ = run(col, server, sub, profile_dir)
 
     assert raised.value.code == "deck_name_conflict"
-    assert deckdock_notetypes(col) == []
+    assert engrami_notetypes(col) == []
     assert (col.mod, col.note_count()) == (mod, count)
     assert col.undo_status().undo == label
     assert stored(col) == ()
@@ -715,7 +715,7 @@ def test_backend_error_mid_apply_is_reported_and_retry_does_not_duplicate(
     finished, plan = run(col, server, new_sub, profile_dir)
 
     assert finished.installed_version == "2"
-    assert deckdock_notetypes(col) == [
+    assert engrami_notetypes(col) == [
         "Hello World (en) · Basic",
         "Hello World (en) · Basic (and reversed card)",
         "Hello World (en) · Cloze",
@@ -750,13 +750,13 @@ def test_partial_install_retry_reuses_notetypes_and_root_deck(
 
     assert raised.value.__cause__ is not None
     assert col.note_count() == 0
-    assert len(deckdock_notetypes(col)) == 3  # left by the failed attempt
+    assert len(engrami_notetypes(col)) == 3  # left by the failed attempt
     assert stored(col) == ()
 
     new_sub, plan = run(col, server, sub, profile_dir)
 
     assert plan.counts.created == 3
-    assert len(deckdock_notetypes(col)) == 3
+    assert len(engrami_notetypes(col)) == 3
     assert [d.name for d in col.decks.all_names_and_ids()].count("Hello World") == 1
     assert col.note_count() == 3
     _, plan2 = run(col, server, new_sub, profile_dir)
@@ -830,7 +830,7 @@ def test_two_decks_same_display_name_get_separate_notetypes(
     sub_a, _ = run(col, server, sub, profile_dir)
     basic_a = col.models.get(NotetypeId(sub_a.notetype_ids["basic"]))
     assert basic_a is not None
-    assert basic_a["deckdock"] == {
+    assert basic_a["engrami"] == {
         "deck_id": "hello-world",
         "edition": "en",
         "slug": "basic",
@@ -926,12 +926,12 @@ def test_received_kept_in_media_folder_not_in_config(
 
     path = received_file(col)
     assert path.parent == Path(col.media.dir())
-    assert path.name == "_deckdock_hello-world_en.json"
+    assert path.name == "_engrami_hello-world_en.json"
     assert read_received(path, "1", sub.id) == new_sub.received
     assert len(new_sub.received) == 3
     (stored_sub,) = read_catalog(col).subscriptions
     assert stored_sub.received == {}
-    assert "received" not in str(cast(object, col.get_config("deckdock")))
+    assert "received" not in str(cast(object, col.get_config("engrami")))
     # Anki's media check keeps the file.
     report = col.media.check()
     assert path.name not in report.unused
@@ -1222,7 +1222,7 @@ def test_retirement_with_another_tag_case_is_not_repeated(
     assert stock is not None
     own = col.new_note(stock)
     own["Front"] = "my own note"
-    own.tags = ["deckdock::deleted"]  # Anki now reuses this case for the tag
+    own.tags = ["engrami::deleted"]  # Anki now reuses this case for the tag
     _ = col.add_note(own, DeckId(1))
     installed, _ = run(col, server, sub, profile_dir)
     v2 = build_deck("2")
@@ -1230,7 +1230,7 @@ def test_retirement_with_another_tag_case_is_not_repeated(
     server.publish(v2)
     retired, plan = run(col, server, installed, profile_dir)
     assert plan.counts.retired == 1
-    assert must_note(col, "hw-cloze-1").tags == ["deckdock::deleted"]
+    assert must_note(col, "hw-cloze-1").tags == ["engrami::deleted"]
     label = user_action(col)
 
     v3 = clone(v2)

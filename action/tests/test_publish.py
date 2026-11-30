@@ -78,11 +78,11 @@ def dist(tmp_path):
 
 
 def run(dist, hub_url, token=TOKEN):
-    env = {"DECKDOCK_PATH": str(dist)}
+    env = {"ENGRAMI_PATH": str(dist)}
     if hub_url is not None:
-        env["DECKDOCK_HUB_URL"] = hub_url
+        env["ENGRAMI_HUB_URL"] = hub_url
     if token is not None:
-        env["DECKDOCK_TOKEN"] = token
+        env["ENGRAMI_TOKEN"] = token
     return subprocess.run(
         [sys.executable, str(PUBLISH)], env=env, capture_output=True, text=True
     )
@@ -117,7 +117,7 @@ def test_publish_fails_with_hub_errors(dist):
 def test_publish_requires_token_and_hub_url(hub, dist):
     no_token = run(dist, hub.url, token=None)
     assert no_token.returncode != 0
-    assert "::error::" in no_token.stdout and "DECKDOCK_TOKEN" in no_token.stdout
+    assert "::error::" in no_token.stdout and "ENGRAMI_TOKEN" in no_token.stdout
     no_url = run(dist, None)
     assert no_url.returncode != 0
     assert "::error::" in no_url.stdout and "hub-url" in no_url.stdout
@@ -207,8 +207,8 @@ def test_publish_tolerates_malformed_warnings(dist):
 
 def test_publish_refuses_an_archive_over_max_bytes(hub, dist):
     (dist / "en" / "media" / "big.bin").write_bytes(__import__("os").urandom(4096))
-    env_extra = {"DECKDOCK_MAX_BYTES": "1000"}
-    env = {"DECKDOCK_PATH": str(dist), "DECKDOCK_HUB_URL": hub.url, "DECKDOCK_TOKEN": TOKEN, **env_extra}
+    env_extra = {"ENGRAMI_MAX_BYTES": "1000"}
+    env = {"ENGRAMI_PATH": str(dist), "ENGRAMI_HUB_URL": hub.url, "ENGRAMI_TOKEN": TOKEN, **env_extra}
     result = subprocess.run([sys.executable, str(PUBLISH)], env=env, capture_output=True, text=True)
     assert result.returncode != 0
     errors = [l for l in result.stdout.splitlines() if l.startswith("::error::")]
@@ -228,7 +228,7 @@ def test_publish_max_bytes_defaults_to_100_mb_and_is_validated(hub, dist):
     assert publish.POST_TIMEOUT == 330
     assert run(dist, hub.url).returncode == 0  # default limit: small archives pass
     for bad in ("abc", "0", "-5"):
-        env = {"DECKDOCK_PATH": str(dist), "DECKDOCK_HUB_URL": hub.url, "DECKDOCK_TOKEN": TOKEN, "DECKDOCK_MAX_BYTES": bad}
+        env = {"ENGRAMI_PATH": str(dist), "ENGRAMI_HUB_URL": hub.url, "ENGRAMI_TOKEN": TOKEN, "ENGRAMI_MAX_BYTES": bad}
         result = subprocess.run([sys.executable, str(PUBLISH)], env=env, capture_output=True, text=True)
         assert result.returncode != 0
         assert "::error::max-bytes" in result.stdout

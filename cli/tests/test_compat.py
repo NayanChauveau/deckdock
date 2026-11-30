@@ -6,8 +6,8 @@ from typing import cast
 
 import pytest
 
-from deckdock.compat import notetype_changes
-from deckdock.format import CompiledDeck, Notetype
+from engrami.compat import notetype_changes
+from engrami.format import CompiledDeck, Notetype
 
 SPEC = pathlib.Path(__file__).parents[2] / "spec"
 

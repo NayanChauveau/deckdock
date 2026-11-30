@@ -1,11 +1,11 @@
 import pytest
 
-from deckdock.issues import Issue, print_issues
+from engrami.issues import Issue, print_issues
 
 
 def test_issue_format_with_and_without_line():
     assert str(Issue("cards/a.yaml", "boom", 12)) == "cards/a.yaml:12: boom"
-    assert str(Issue("deckdock.yaml", "boom")) == "deckdock.yaml: boom"
+    assert str(Issue("engrami.yaml", "boom")) == "engrami.yaml: boom"
 
 
 def test_print_issues_returns_exit_code(capsys: pytest.CaptureFixture[str]):

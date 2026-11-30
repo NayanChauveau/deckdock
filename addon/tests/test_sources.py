@@ -9,10 +9,10 @@ from urllib.error import HTTPError
 from urllib.request import Request
 
 import pytest
-from deckdock.format import MAX_MEDIA_BYTES, MediaEntry
+from engrami.format import MAX_MEDIA_BYTES, MediaEntry
 
-from deckdock_addon import sources
-from deckdock_addon.sources import (
+from engrami_addon import sources
+from engrami_addon.sources import (
     Response,
     Source,
     SourceError,
@@ -29,7 +29,7 @@ RAW = "https://raw.githubusercontent.com/acme/cards/dist/"
 
 def _deck() -> dict[str, object]:
     return {
-        "format": "deckdock/1",
+        "format": "engrami/1",
         "deck": {
             "id": "demo",
             "edition": "fr",
@@ -129,7 +129,7 @@ def test_edition_base_url() -> None:
 
 def test_fetch_index_parses_editions() -> None:
     data = {
-        "format": "deckdock-index/1",
+        "format": "engrami-index/1",
         "editions": [
             {"edition": "fr", "name": "Demo", "language": ["fr"], "version": "3"}
         ],
@@ -365,7 +365,7 @@ def test_https_redirect_followed_and_headers_sent() -> None:
         b"hello",
         '"e"',
     )
-    assert opener.requests[0].get_header("User-agent") == "DeckDock"
+    assert opener.requests[0].get_header("User-agent") == "Engrami"
     assert opener.requests[1].get_header("If-none-match") == '"q"'
 
 

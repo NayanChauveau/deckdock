@@ -1,11 +1,11 @@
-"""Build dist/deckdock-<version>.ankiaddon from src/deckdock_addon."""
+"""Build dist/engrami-<version>.ankiaddon from src/engrami_addon."""
 
 import tomllib
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PACKAGE = ROOT / "src" / "deckdock_addon"
+PACKAGE = ROOT / "src" / "engrami_addon"
 EXCLUDED_DIRS = {"__pycache__", "tests", ".venv"}
 
 
@@ -15,7 +15,7 @@ def _included(path: Path, package: Path) -> bool:
         return False
     name = rel.name
     return not (
-        name.endswith(".pyc") or name == "meta.json" or name.startswith("_deckdock_")
+        name.endswith(".pyc") or name == "meta.json" or name.startswith("_engrami_")
     )
 
 
@@ -24,7 +24,7 @@ def build(dist: Path = ROOT / "dist", package: Path = PACKAGE) -> Path:
     pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     version = pyproject["project"]["version"]
     dist.mkdir(parents=True, exist_ok=True)
-    out = dist / f"deckdock-{version}.ankiaddon"
+    out = dist / f"engrami-{version}.ankiaddon"
     out.unlink(missing_ok=True)
     files = sorted(
         p for p in package.rglob("*") if p.is_file() and _included(p, package)

@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 from aqt.qt import QApplication, QWidget
 
-from deckdock_addon import account, strings, ui
+from engrami_addon import account, strings, ui
 
 AccountJob = tuple[Callable[[], object], Callable[[object], None]]
 
@@ -103,7 +103,7 @@ def test_502_then_200_connects_after_retry(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    from deckdock_addon.token_store import TokenStore
+    from engrami_addon.token_store import TokenStore
 
     dialog, jobs = account_dialog
     reply_values: list[tuple[int, dict[str, str], bytes]] = [
@@ -113,7 +113,7 @@ def test_502_then_200_connects_after_retry(
             {},
             json.dumps(
                 {
-                    "access_token": "dda_" + "a" * 43,
+                    "access_token": "ena_" + "a" * 43,
                     "token_type": "Bearer",
                     "name": "demo",
                 }
@@ -159,7 +159,7 @@ def test_502_then_200_connects_after_retry(
     dialog._timer.stop()
     dialog._poll()
     finish_job(jobs)
-    stored = TokenStore(tmp_path / "deckdock").load("https://hub.test")
+    stored = TokenStore(tmp_path / "engrami").load("https://hub.test")
     assert stored is not None and stored.name == "demo"
     assert foreground == ["raise", "activate"]
 
@@ -197,10 +197,10 @@ def test_opening_the_window_rechecks_a_token_revoked_on_the_hub(
 ) -> None:
     """A device disconnected on the hub must show as signed out without restarting Anki."""
     del qt_app
-    from deckdock_addon.token_store import StoredToken, TokenStore
+    from engrami_addon.token_store import StoredToken, TokenStore
 
-    store = TokenStore(tmp_path / "deckdock")
-    store.save(StoredToken("dda_" + "a" * 43, "https://hub.test", "Demo"))
+    store = TokenStore(tmp_path / "engrami")
+    store.save(StoredToken("ena_" + "a" * 43, "https://hub.test", "Demo"))
     jobs: list[AccountJob] = []
 
     def queue(work: Callable[[], object], done: Callable[[object], None]) -> None:

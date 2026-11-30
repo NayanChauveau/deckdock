@@ -7,17 +7,17 @@ from typing import Any, cast
 import jsonschema
 import pytest
 
-from deckdock.format import check_deck
+from engrami.format import check_deck
 
 SPEC = pathlib.Path(__file__).parents[2] / "spec"
-SRC = pathlib.Path(__file__).parents[1] / "src" / "deckdock"
+SRC = pathlib.Path(__file__).parents[1] / "src" / "engrami"
 
 
 def load(path: pathlib.Path) -> dict[str, Any]:  # pyright: ignore[reportExplicitAny]
     return cast(dict[str, Any], json.loads(path.read_text()))  # pyright: ignore[reportExplicitAny]
 
 
-SCHEMA = load(SPEC / "deckdock-1.schema.json")
+SCHEMA = load(SPEC / "engrami-1.schema.json")
 VALID = sorted((SPEC / "examples/valid").glob("*.json"))
 INVALID = sorted((SPEC / "examples/invalid").glob("*.json"))
 
@@ -72,7 +72,7 @@ def test_format_module_is_stdlib_only():
     files = [*sorted((SRC / "format").glob("*.py")), SRC / "guid.py", SRC / "issues.py"]
     covered = {f.relative_to(SRC).as_posix() for f in files}
     assert {"format/check.py", "format/types.py", "guid.py", "issues.py"} <= covered
-    allowed = set(sys.stdlib_module_names) | {"deckdock"}
+    allowed = set(sys.stdlib_module_names) | {"engrami"}
     for file in files:
         extra = _imported_modules(file) - allowed
         assert not extra, f"{file.name} imports {sorted(extra)}"
@@ -81,7 +81,7 @@ def test_format_module_is_stdlib_only():
 def test_package_has_no_third_party_imports():
     files = sorted(SRC.rglob("*.py"))
     assert len(files) >= 7
-    allowed = set(sys.stdlib_module_names) | {"deckdock"}
+    allowed = set(sys.stdlib_module_names) | {"engrami"}
     for file in files:
         extra = _imported_modules(file) - allowed
         assert not extra, f"{file.relative_to(SRC)} imports {sorted(extra)}"

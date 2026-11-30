@@ -5,11 +5,11 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
-from deckdock.format import CompiledDeck
+from engrami.format import CompiledDeck
 
-from deckdock_addon import engine, ui
-from deckdock_addon.sources import FetchedDeck, SourceError, parse_source
-from deckdock_addon.store import Subscription
+from engrami_addon import engine, ui
+from engrami_addon.sources import FetchedDeck, SourceError, parse_source
+from engrami_addon.store import Subscription
 from tests.conftest import build_deck
 
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=UTC)
@@ -228,15 +228,15 @@ def test_apply_changes_cover_tags_and_config() -> None:
 
 # The account flow is pure too: no QApplication, real profile or network is needed.
 def test_account_banner_hidden_until_hub_is_configured() -> None:
-    from deckdock_addon.account import account_banner
-    from deckdock_addon.token_store import StoredToken
+    from engrami_addon.account import account_banner
+    from engrami_addon.token_store import StoredToken
 
     assert account_banner("", None, "fr") is None
     assert account_banner("https://hub.test", None, "fr") == (
-        "Pas connecté à DeckDock",
+        "Pas connecté à Engrami",
         "Se connecter…",
     )
-    stored = StoredToken("dda_" + "a" * 43, "https://hub.test", "demo")
+    stored = StoredToken("ena_" + "a" * 43, "https://hub.test", "demo")
     assert account_banner("https://hub.test", stored, "fr") == (
         "Connecté : demo",
         "Se déconnecter",
@@ -252,7 +252,7 @@ def test_connect_flow_slows_down_and_never_saves_after_cancel_or_profile_change(
 ):
     from pathlib import Path
 
-    from deckdock_addon.account import (
+    from engrami_addon.account import (
         ConnectFlow,
         PollResult,
         next_interval,
@@ -281,7 +281,7 @@ def test_connect_flow_slows_down_and_never_saves_after_cancel_or_profile_change(
 def test_startup_identity_decision_clears_only_an_invalid_token_without_message() -> (
     None
 ):
-    from deckdock_addon.account import identity_decision
+    from engrami_addon.account import identity_decision
 
     assert identity_decision(None, network_error=False) == "clear"
     assert identity_decision(None, network_error=True) == "keep"

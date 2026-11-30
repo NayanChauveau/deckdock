@@ -33,7 +33,7 @@ wheels = [
 ]
 
 [[package]]
-name = "deckdock"
+name = "engrami"
 version = "0.3.0"
 source = { editable = "." }
 

@@ -1,17 +1,17 @@
-# deckdock
+# engrami
 
-deckdock defines `deckdock/1`, a JSON format for Anki decks that can be
+engrami defines `engrami/1`, a JSON format for Anki decks that can be
 published, checked and imported, and ships its reference checker: the format plus
 a verifier. It does not compile decks itself; to write one from YAML, start from
-[deckdock-template](https://github.com/NayanChauveau/deckdock-template).
+[engrami-template](https://github.com/NayanChauveau/engrami-template).
 
 ## Layout
 
-- `cli/` - the `deckdock` checker and Python library (standard library only, MIT).
-- `spec/` - the `deckdock/1` format ([`deckdock-1.md`](spec/deckdock-1.md)), its JSON Schema
+- `cli/` - the `engrami` checker and Python library (standard library only, MIT).
+- `spec/` - the `engrami/1` format ([`engrami-1.md`](spec/engrami-1.md)), its JSON Schema
   and examples (MIT).
-- `action/` - a composite GitHub Action that runs `deckdock check` (MIT).
-- `addon/` - the DeckDock Anki add-on, with an embedded copy of the library (AGPL-3.0-or-later).
+- `action/` - a composite GitHub Action that runs `engrami check` (MIT).
+- `addon/` - the Engrami Anki add-on, with an embedded copy of the library (AGPL-3.0-or-later).
 - `hub/` - added later (AGPL-3.0-or-later).
 
 ## Usage
@@ -19,33 +19,33 @@ a verifier. It does not compile decks itself; to write one from YAML, start from
 Run the checker without installing it (needs [uv](https://docs.astral.sh/uv/)):
 
 ```sh
-uvx --from git+https://github.com/NayanChauveau/deckdock@v0#subdirectory=cli deckdock check dist
+uvx --from git+https://github.com/NayanChauveau/engrami@v0#subdirectory=cli engrami check dist
 ```
 
 | Command | What it does |
 | --- | --- |
-| `deckdock check [DIST]` | Check compiled editions (`DIST/<edition>/deck.json` and `media/`) against `deckdock/1` (default `dist`). |
-| `deckdock --version` | Show the version. |
+| `engrami check [DIST]` | Check compiled editions (`DIST/<edition>/deck.json` and `media/`) against `engrami/1` (default `dist`). |
+| `engrami --version` | Show the version. |
 
 Errors are printed as `<path>: <JSON path>: <message>`; the exit code is 1 on error, 0 otherwise.
 
 ### GitHub Action
 
 ```yaml
-- uses: NayanChauveau/deckdock/action@v0
+- uses: NayanChauveau/engrami/action@v0
   with:
     path: dist
 ```
 
-See [`action/README.md`](action/README.md). To publish a deck to the DeckDock hub from CI, see
-[Publish to the DeckDock hub](docs/publish-to-the-hub.md).
+See [`action/README.md`](action/README.md). To publish a deck to the Engrami hub from CI, see
+[Publish to the Engrami hub](docs/publish-to-the-hub.md).
 
 ### Writing a compiler
 
-Any tool can produce `deckdock/1`. See "Writing your own compiler" in
-[`spec/deckdock-1.md`](spec/deckdock-1.md). [deckdock-template](https://github.com/NayanChauveau/deckdock-template)
-is a ready-made deck repository and example compiler (YAML to `deckdock/1`); it depends on the
-`deckdock` Python library (`deckdock.format`, `deckdock.guid`, `deckdock.issues`).
+Any tool can produce `engrami/1`. See "Writing your own compiler" in
+[`spec/engrami-1.md`](spec/engrami-1.md). [engrami-template](https://github.com/NayanChauveau/engrami-template)
+is a ready-made deck repository and example compiler (YAML to `engrami/1`); it depends on the
+`engrami` Python library (`engrami.format`, `engrami.guid`, `engrami.issues`).
 
 ## Development
 

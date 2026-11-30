@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from deckdock_addon.follow_store import FollowState, FollowStore
+from engrami_addon.follow_store import FollowState, FollowStore
 
 HUB = "https://hub.test"
 A = "https://hub.test/d/demo/verbs/fr/"
@@ -16,11 +16,11 @@ B = "https://hub.test/d/demo/verbs/en/"
 
 
 def test_missing_file_is_an_empty_state(tmp_path: Path) -> None:
-    assert FollowStore(tmp_path / "deckdock").load(HUB) == FollowState()
+    assert FollowStore(tmp_path / "engrami").load(HUB) == FollowState()
 
 
 def test_roundtrip_atomic_and_private(tmp_path: Path) -> None:
-    folder = tmp_path / "deckdock"
+    folder = tmp_path / "engrami"
     store = FollowStore(folder)
     state = FollowState(frozenset({A, B}), "rev-1", {B: "2026-11-30T10:00:00+00:00"})
     store.save(HUB, state)

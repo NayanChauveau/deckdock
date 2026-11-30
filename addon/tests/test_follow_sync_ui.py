@@ -15,22 +15,22 @@ from urllib.parse import urlsplit
 import pytest
 from aqt.qt import QApplication
 
-from deckdock_addon import account, strings, ui
-from deckdock_addon.follow_store import FollowState, FollowStore
-from deckdock_addon.follow_sync import RemoteFollow
-from deckdock_addon.sources import FetchedDeck, SourceError, parse_source
-from deckdock_addon.store import (
+from engrami_addon import account, strings, ui
+from engrami_addon.follow_store import FollowState, FollowStore
+from engrami_addon.follow_sync import RemoteFollow
+from engrami_addon.sources import FetchedDeck, SourceError, parse_source
+from engrami_addon.store import (
     Catalog,
     Subscription,
     full_versions_path,
     read_catalog,
     write_catalog,
 )
-from deckdock_addon.token_store import StoredToken, TokenStore
+from engrami_addon.token_store import StoredToken, TokenStore
 from tests.conftest import build_deck
 
 HUB = "https://hub.test"
-TOKEN = "dda_" + "s" * 43
+TOKEN = "ena_" + "s" * 43
 A = "https://hub.test/d/demo/verbs/fr/"
 B = "https://hub.test/d/demo/nouns/fr/"
 
@@ -93,11 +93,11 @@ class Env:
 
     @property
     def tokens(self) -> TokenStore:
-        return TokenStore(self.tmp / "deckdock")
+        return TokenStore(self.tmp / "engrami")
 
     @property
     def follows(self) -> FollowStore:
-        return FollowStore(self.tmp / "deckdock")
+        return FollowStore(self.tmp / "engrami")
 
     def catalog(self) -> Catalog:
         return read_catalog(self.col)
@@ -222,7 +222,7 @@ def test_identity_check_then_sync_installs_new_follows_in_one_review(env: Env) -
     subs, progress, install = env.reviews[0]
     assert [s.source_url for s in subs] == [A, B] and progress and install
     assert [s.id for s in env.catalog().subscriptions] == [s.id for s in subs]
-    assert env.notices == ["2 nouveaux decks installés depuis DeckDock"]
+    assert env.notices == ["2 nouveaux decks installés depuis Engrami"]
     assert env.follows.load(HUB) == FollowState(frozenset({A, B}), "r1", {})
     assert not ui._sync_running
     # Nothing is ever pushed from Anki to the account.

@@ -35,7 +35,7 @@ jobs:
         uses: ./action
         with:
           path: /tmp/dist
-          deckdock-ref: local
+          engrami-ref: local
       - name: Build an invalid dist
         run: |
           ed=$(jq -r .deck.edition spec/examples/invalid/duplicate-guid.json)
@@ -47,7 +47,7 @@ jobs:
         uses: ./action
         with:
           path: /tmp/bad
-          deckdock-ref: local
+          engrami-ref: local
       - name: Assert the invalid dist was rejected
         if: steps.must-fail.outcome != 'failure'
         run: |

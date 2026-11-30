@@ -1,5 +1,5 @@
 {
-  "format": "deckdock/1",
+  "format": "engrami/1",
   "deck": {
     "id": "wine-theory",
     "edition": "fr",
@@ -13,7 +13,7 @@
     "homepage": "https://example.com/wine-theory",
     "license": "CC-BY-SA-4.0",
     "version": "2026-11-24T10:12:00Z+3f2a9c1",
-    "generator": "deckdock 0.1.0",
+    "generator": "engrami 0.1.0",
     "anki_id": 1607392319,
     "options": {
       "new_per_day": 15,
@@ -23,7 +23,7 @@
   "notetypes": [
     {
       "id": "basic",
-      "name": "DeckDock Basic",
+      "name": "Engrami Basic",
       "kind": "standard",
       "fields": [
         "Front",
@@ -41,7 +41,7 @@
     },
     {
       "id": "reversed",
-      "name": "DeckDock Reversed",
+      "name": "Engrami Reversed",
       "kind": "standard",
       "fields": [
         "Front",
@@ -63,7 +63,7 @@
     },
     {
       "id": "cloze",
-      "name": "DeckDock Cloze",
+      "name": "Engrami Cloze",
       "kind": "cloze",
       "fields": [
         "Text",
@@ -80,7 +80,7 @@
     },
     {
       "id": "mcq",
-      "name": "DeckDock MCQ",
+      "name": "Engrami MCQ",
       "kind": "standard",
       "fields": [
         "Question",
