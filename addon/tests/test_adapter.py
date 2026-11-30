@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -29,6 +31,7 @@ from engrami_addon.adapter import (
 )
 from engrami_addon.engine import (
     DELETED_TAG,
+    Choice,
     RECEIVED_MISSING,
     Plan,
     make_plan,
@@ -66,6 +69,7 @@ def run(
     profile_dir: Path,
     *,
     confirmed: bool = False,
+    choices: dict[str, Choice] | None = None,
 ) -> tuple[Subscription, Plan]:
     return update_subscription(
         col,
@@ -74,6 +78,7 @@ def run(
         profile_dir=profile_dir,
         confirmed_full_sync=confirmed,
         undo_label=LABEL,
+        choices=choices,
     )
 
 
@@ -240,6 +245,59 @@ def test_locally_modified_note_untouched(
     assert updated.received["hw-reversed-1"] == new_sub.received["hw-reversed-1"]
     versions = read_full_versions(full_versions_path(profile_dir, sub.id))
     assert versions["hw-reversed-1"] == {"Front": "cat", "Back": "chat"}
+
+
+def _edit_then_new_version(
+    col: Collection, server: FakeServer, sub: Subscription, profile_dir: Path
+) -> tuple[Subscription, int, int]:
+    """Install, review and edit hw-reversed-1, then publish a version changing it."""
+    new_sub, _ = run(col, server, sub, profile_dir)
+    note = must_note(col, "hw-reversed-1")
+    card = note.cards()[0]
+    card.start_timer()
+    _ = col.sched.answerCard(card, 3)
+    note = must_note(col, "hw-reversed-1")
+    note["Back"] = "le chat"
+    _ = col.update_note(note)
+    deck = build_deck("2")
+    deck["notes"][1]["fields"]["Back"] = "chatte"
+    server.publish(deck)
+    return new_sub, card.id, card.reps + 1
+
+
+def test_apply_take_new_updates_a_locally_edited_note_and_keeps_reviews(
+    col: Collection, server: FakeServer, sub: Subscription, profile_dir: Path
+) -> None:
+    new_sub, card_id, _ = _edit_then_new_version(col, server, sub, profile_dir)
+
+    published = cast(CompiledDeck, json.loads(server.decks[0]))
+    preview = preview_plan(col, published, new_sub, choices={"hw-reversed-1": "new"})
+    _, plan = run(col, server, new_sub, profile_dir, choices={"hw-reversed-1": "new"})
+
+    assert preview == plan
+    assert plan.conflicts == () and plan.skipped == ()
+    assert must_note(col, "hw-reversed-1")["Back"] == "chatte"
+    assert scalar(col, "select count() from revlog where cid = ?", card_id) == 1
+
+
+def test_apply_never_protects_and_next_update_is_silent(
+    col: Collection, server: FakeServer, sub: Subscription, profile_dir: Path
+) -> None:
+    new_sub, _, _ = _edit_then_new_version(col, server, sub, profile_dir)
+
+    kept, plan = run(
+        col, server, new_sub, profile_dir, choices={"hw-reversed-1": "never"}
+    )
+    assert kept.protected == ("hw-reversed-1",)
+    assert plan.conflicts == ()
+
+    deck = build_deck("3")
+    deck["notes"][1]["fields"]["Back"] = "matou"
+    server.publish(deck)
+    _, plan = run(col, server, kept, profile_dir)
+
+    assert must_note(col, "hw-reversed-1")["Back"] == "le chat"
+    assert plan.conflicts == () and plan.skipped == ()
 
 
 def test_user_deleted_note_not_recreated(
