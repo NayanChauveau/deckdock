@@ -440,6 +440,8 @@ def open_manager(*_args: object) -> None:
     _dialog.raise_()
     _dialog.activateWindow()
     _dialog.refresh()
+    # A device disconnected on the hub must show as signed out without restarting Anki.
+    _account_opened()
 
 
 def _close_profile() -> None:

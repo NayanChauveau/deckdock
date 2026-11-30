@@ -190,3 +190,81 @@ def test_429_shows_retry_later_for_start_and_poll(
     else:
         dialog._received(account.AccountError("rate_limited"))
     assert notices == [expected]
+
+
+def test_opening_the_window_rechecks_a_token_revoked_on_the_hub(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, qt_app: QApplication
+) -> None:
+    """A device disconnected on the hub must show as signed out without restarting Anki."""
+    del qt_app
+    from deckdock_addon.token_store import StoredToken, TokenStore
+
+    store = TokenStore(tmp_path / "deckdock")
+    store.save(StoredToken("dda_" + "a" * 43, "https://hub.test", "Demo"))
+    jobs: list[AccountJob] = []
+
+    def queue(work: Callable[[], object], done: Callable[[object], None]) -> None:
+        jobs.append((work, done))
+
+    class FakeDialog:
+        def __init__(self, _parent: object) -> None:
+            self.refreshed_account: int = 0
+
+        def show(self) -> None: ...
+        def raise_(self) -> None: ...
+        def activateWindow(self) -> None: ...
+        def refresh(self) -> None: ...
+
+        def refresh_account(self) -> None:
+            self.refreshed_account += 1
+
+    monkeypatch.setattr(ui, "_account_work", queue)
+
+    def current(_epoch: int, _collection: object) -> bool:
+        return False
+
+    monkeypatch.setattr(ui, "_stale", current)
+    monkeypatch.setattr(ui, "_collection", lambda: object())
+    monkeypatch.setattr(ui, "_profile_dir", lambda: tmp_path)
+    monkeypatch.setattr(ui, "_hub_url", lambda: "https://hub.test")
+    monkeypatch.setattr(ui, "_parent", lambda: None)
+    monkeypatch.setattr(ui, "ManagerDialog", FakeDialog)
+    monkeypatch.setattr(ui, "_dialog", None)
+
+    ui.open_manager()
+
+    assert len(jobs) == 1
+    _work, done = jobs[0]
+    done(None)  # /api/anki/me answered 401: the token was revoked on the hub
+    assert store.load("https://hub.test") is None
+    assert isinstance(ui._dialog, FakeDialog) and ui._dialog.refreshed_account == 1
+
+
+def test_opening_the_window_without_a_token_makes_no_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, qt_app: QApplication
+) -> None:
+    del qt_app
+    jobs: list[AccountJob] = []
+
+    def queue(work: Callable[[], object], done: Callable[[object], None]) -> None:
+        jobs.append((work, done))
+
+    monkeypatch.setattr(ui, "_account_work", queue)
+    monkeypatch.setattr(ui, "_collection", lambda: object())
+    monkeypatch.setattr(ui, "_profile_dir", lambda: tmp_path)
+    monkeypatch.setattr(ui, "_hub_url", lambda: "https://hub.test")
+    monkeypatch.setattr(ui, "_parent", lambda: None)
+    monkeypatch.setattr(
+        ui,
+        "_dialog",
+        SimpleNamespace(
+            show=lambda: None,
+            raise_=lambda: None,
+            activateWindow=lambda: None,
+            refresh=lambda: None,
+        ),
+    )
+
+    ui.open_manager()
+
+    assert jobs == []
