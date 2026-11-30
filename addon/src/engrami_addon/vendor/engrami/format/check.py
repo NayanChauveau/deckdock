@@ -413,7 +413,8 @@ def _is_local_reference(name: str) -> bool:
     return (
         bool(name)
         and "://" not in name
-        and not name.startswith(("/", "data:"))
+        # "#id" points inside the document itself (SVG markers and gradients: url(#arrow)).
+        and not name.startswith(("/", "data:", "#"))
         and "{{" not in name
     )
 
