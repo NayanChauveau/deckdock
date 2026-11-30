@@ -1106,10 +1106,12 @@ def test_readding_the_same_edition_finds_its_base(
     assert preview == plan
     assert note_by_guid(col, "hw-cloze-1") is None
     assert must_note(col, "hw-reversed-1")["Back"] == "my own translation"
+    # The edited note stays the user's, without being reported: the author did
+    # not change it.
     assert sorted((s.guid, s.reason) for s in plan.skipped) == [
         ("hw-cloze-1", "deleted_locally"),
-        ("hw-reversed-1", "modified_locally"),
     ]
+    assert plan.conflicts == ()
     assert plan.counts.created == 0
     assert col.note_count() == 2
 

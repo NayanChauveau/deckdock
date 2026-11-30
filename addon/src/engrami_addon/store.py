@@ -97,6 +97,8 @@ class Subscription:
     # Kept in the media folder (`read_received` / `write_received`), never in the
     # collection config.
     received: dict[str, Received] = field(default_factory=dict[str, Received])
+    # Notes the user keeps as they are, never updated nor asked about again.
+    protected: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

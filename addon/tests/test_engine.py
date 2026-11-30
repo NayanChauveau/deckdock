@@ -4,6 +4,7 @@ from dataclasses import replace
 from engrami.format import CompiledDeck, MediaEntry, Note, Notetype
 
 from engrami_addon.engine import (
+    Conflict,
     Counts,
     LocalNote,
     LocalNotetype,
@@ -11,6 +12,7 @@ from engrami_addon.engine import (
     NoteAction,
     Plan,
     Skipped,
+    conflict_rows,
     make_plan,
     received_fingerprint,
     summary_lines,
@@ -173,6 +175,120 @@ def test_skip_modified_locally() -> None:
     assert only_skip(plan) == Skipped("g1", "modified_locally", "my edit")
     assert plan.new_received == {"g1": rec()}
     assert plan.counts.skipped == 1
+
+
+def test_skip_modified_locally_reports_the_conflict() -> None:
+    plan = make_plan(
+        make_deck([note("g1", back="new")]),
+        make_sub({"g1": rec()}),
+        local_state([local_note("g1", front="my edit", back="a")]),
+    )
+    assert plan.conflicts == (
+        Conflict(
+            "g1",
+            "my edit",
+            {"Front": "my edit", "Back": "a"},
+            {"Front": "q", "Back": "new"},
+            ("Front", "Back"),
+        ),
+    )
+
+
+def test_modified_only_locally_is_silent() -> None:
+    plan = make_plan(
+        make_deck([note("g1")]),
+        make_sub({"g1": rec()}),
+        local_state([local_note("g1", front="my edit")]),
+    )
+    assert plan.note_actions == ()
+    assert plan.skipped == ()
+    assert plan.conflicts == ()
+    assert plan.new_received == {"g1": rec()}
+
+
+def test_choice_new_updates_the_note() -> None:
+    plan = make_plan(
+        make_deck([note("g1", back="new")]),
+        make_sub({"g1": rec()}),
+        local_state([local_note("g1", front="my edit", note_id=7)]),
+        choices={"g1": "new"},
+    )
+    a = only_action(plan)
+    assert (a.kind, a.guid, a.note_id) == ("update", "g1", 7)
+    assert a.fields == {"Front": "q", "Back": "new"}
+    assert plan.new_received == {"g1": rec(back="new")}
+    assert plan.conflicts == () and plan.skipped == ()
+    assert plan.counts.updated == 1
+
+
+def test_choice_mine_moves_the_base() -> None:
+    plan = make_plan(
+        make_deck([note("g1", back="new")]),
+        make_sub({"g1": rec()}),
+        local_state([local_note("g1", front="my edit")]),
+        choices={"g1": "mine"},
+    )
+    assert plan.note_actions == ()
+    assert plan.conflicts == () and plan.skipped == ()
+    assert plan.new_received == {"g1": rec(back="new")}
+    assert plan.newly_protected == frozenset()
+
+
+def test_choice_never_protects() -> None:
+    plan = make_plan(
+        make_deck([note("g1", back="new")]),
+        make_sub({"g1": rec()}),
+        local_state([local_note("g1", front="my edit")]),
+        choices={"g1": "never"},
+    )
+    assert plan.note_actions == ()
+    assert plan.conflicts == () and plan.skipped == ()
+    assert plan.new_received == {"g1": rec(back="new")}
+    assert plan.newly_protected == frozenset({"g1"})
+
+
+def test_protected_note_is_never_updated_nor_reported() -> None:
+    plan = make_plan(
+        make_deck([note("g1", back="new")]),
+        replace(make_sub({"g1": rec()}), protected=("g1",)),
+        local_state([local_note("g1", front="my edit")]),
+    )
+    assert plan.note_actions == ()
+    assert plan.conflicts == () and plan.skipped == ()
+    assert plan.new_received == {"g1": rec(back="new")}
+
+
+def test_protected_note_deleted_locally_is_not_recreated() -> None:
+    plan = make_plan(
+        make_deck([note("g1", back="new")]),
+        replace(make_sub({"g1": rec()}), protected=("g1",)),
+        local_state(),
+    )
+    assert plan.note_actions == ()
+    assert only_skip(plan).reason == "deleted_locally"
+
+
+def test_choice_for_a_note_not_in_conflict_is_ignored() -> None:
+    deck = make_deck([note("g1", back="new")])
+    sub = make_sub({"g1": rec()})
+    local = local_state([local_note("g1", note_id=7)])
+    assert make_plan(deck, sub, local, choices={"g1": "mine"}) == make_plan(
+        deck, sub, local
+    )
+
+
+def test_conflict_rows_marks_differing_fields() -> None:
+    conflict = Conflict(
+        "g1",
+        "my edit",
+        {"Front": "<b>my</b> edit", "Back": "a"},
+        {"Front": "Hello", "Back": "a"},
+        ("Front", "Back"),
+    )
+    assert conflict_rows(conflict) == [
+        ("Front", "my edit", "Hello", True),
+        ("Back", "a", "a", False),
+    ]
 
 
 def test_do_not_recreate_deleted_locally() -> None:
