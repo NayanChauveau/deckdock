@@ -125,3 +125,34 @@ def test_undo_label(monkeypatch: pytest.MonkeyPatch) -> None:
     assert strings.undo_label("Deck") == "DeckDock: update Deck"
     _set_language(monkeypatch, "fr")
     assert strings.undo_label("Deck") == "DeckDock : mise à jour de Deck"
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "ACCOUNT_SIGNED_OUT",
+        "ACCOUNT_SIGNED_IN",
+        "ACCOUNT_CONNECT",
+        "ACCOUNT_DISCONNECT",
+        "ACCOUNT_TITLE",
+        "ACCOUNT_INSTRUCTIONS",
+        "ACCOUNT_REOPEN",
+        "ACCOUNT_CONNECTED",
+        "ACCOUNT_DENIED",
+        "ACCOUNT_EXPIRED",
+        "ACCOUNT_NETWORK",
+        "ACCOUNT_ERROR",
+        "ACCOUNT_STORAGE_ERROR",
+    ],
+)
+def test_account_strings_exist_in_both_languages(key: str) -> None:
+    assert strings.FR[key]
+    assert strings.EN[key]
+
+
+@pytest.mark.parametrize(
+    ("lang", "expected"),
+    [("fr", "Réessayez dans quelques instants"), ("en", "Try again in a moment")],
+)
+def test_account_retry_later_copy(lang: str, expected: str) -> None:
+    assert strings.text("ACCOUNT_RETRY_LATER", lang) == expected
