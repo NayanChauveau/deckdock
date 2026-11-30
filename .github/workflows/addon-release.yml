@@ -1,0 +1,30 @@
+name: addon-release
+
+# A tag addon-v<version> publishes the add-on package as a GitHub release, to send to AnkiWeb.
+on:
+  push:
+    tags: ['addon-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: addon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: The tag matches the version in pyproject.toml
+        run: |
+          version=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          test "addon-v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, version $version"; exit 1; }
+      - run: python scripts/package.py
+      - name: GitHub release with the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.ankiaddon --title "Engrami add-on ${GITHUB_REF_NAME#addon-v}" --notes "Install from AnkiWeb, or open this .ankiaddon file with Anki."
