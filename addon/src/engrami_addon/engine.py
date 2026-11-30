@@ -20,7 +20,7 @@ from typing import Literal
 
 from engrami.format import CompiledDeck, MediaEntry, Note, Notetype
 
-from engrami_addon.store import MediaRecord, Received, Subscription, fingerprint
+from .store import MediaRecord, Received, Subscription, fingerprint
 
 DELETED_TAG = "Engrami::Deleted"
 _PREVIEW_CHARS = 60

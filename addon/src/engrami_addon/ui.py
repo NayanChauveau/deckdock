@@ -55,8 +55,8 @@ from aqt.utils import (
     tooltip,
 )
 
-from engrami_addon import account, strings
-from engrami_addon.adapter import (
+from . import account, strings
+from .adapter import (
     RECEIVED_WRITE_FAILED,
     ApplyRefusedError,
     Download,
@@ -66,9 +66,9 @@ from engrami_addon.adapter import (
     download_update,
     preview_plan,
 )
-from engrami_addon.engine import Plan, Skipped, summary_lines
-from engrami_addon.follow_store import FollowState, FollowStore
-from engrami_addon.follow_sync import (
+from .engine import Plan, Skipped, summary_lines
+from .follow_store import FollowState, FollowStore
+from .follow_sync import (
     RemoteFollow,
     hub_addresses,
     is_hub_address,
@@ -78,7 +78,7 @@ from engrami_addon.follow_sync import (
     should_sync,
     without_pending,
 )
-from engrami_addon.sources import (
+from .sources import (
     FetchedDeck,
     IndexEdition,
     Response,
@@ -91,7 +91,7 @@ from engrami_addon.sources import (
     parse_source,
     urllib_transport,
 )
-from engrami_addon.store import (
+from .store import (
     Catalog,
     ConflictingEdition,
     DuplicateSubscription,
@@ -109,10 +109,10 @@ from engrami_addon.store import (
     write_catalog,
     write_check_state,
 )
-from engrami_addon.store import (
+from .store import (
     replace as replace_subscription,
 )
-from engrami_addon.token_store import StoredToken, TokenStore
+from .token_store import StoredToken, TokenStore
 
 DEFAULT_INTERVAL_HOURS = 24
 STARTUP_DELAY_MS = 1500

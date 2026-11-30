@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
-from engrami_addon.account import REVISION_PATTERN
+from .account import REVISION_PATTERN
 
 MAX_BYTES = 1_048_576
 

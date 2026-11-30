@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import Literal, Protocol, cast
 from urllib.parse import urlsplit
 
-from engrami_addon import strings
-from engrami_addon.account_security import AccountError, check_hub_url
-from engrami_addon.follow_sync import RemoteFollow, is_hub_address, normalize_address
-from engrami_addon.sources import account_transport
+from . import strings
+from .account_security import AccountError, check_hub_url
+from .follow_sync import RemoteFollow, is_hub_address, normalize_address
+from .sources import account_transport
 
 Transport = Callable[
     [str, str, dict[str, str], bytes | None], tuple[int, dict[str, str], bytes]
