@@ -1220,18 +1220,24 @@ class SummaryDialog(QDialog):
         label = QLabel(conflict.preview)
         label.setWordWrap(True)
         choice = QComboBox()
-        options: tuple[tuple[str, Choice], ...] = (
+        # « Décider plus tard » (no choice) leaves the note as it is, asked again.
+        options: tuple[tuple[str, Choice | None], ...] = (
+            (strings.text("CHOICE_LATER"), None),
             (strings.text("CHOICE_MINE"), "mine"),
             (strings.text("CHOICE_NEW"), "new"),
             (strings.text("CHOICE_NEVER"), "never"),
         )
         for text, value in options:
             choice.addItem(text, value)
-        current = review.choices.get(conflict.guid, "mine")
+        current = review.choices.get(conflict.guid)
         choice.setCurrentIndex([v for _, v in options].index(current))
 
         def chosen(index: int) -> None:
-            review.choices[conflict.guid] = options[index][1]
+            value = options[index][1]
+            if value is None:
+                _ = review.choices.pop(conflict.guid, None)
+            else:
+                review.choices[conflict.guid] = value
 
         qconnect(choice.currentIndexChanged, chosen)
         compare = QToolButton()

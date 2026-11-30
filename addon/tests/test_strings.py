@@ -236,6 +236,7 @@ def test_conflict_labels_in_both_languages() -> None:
             "Modifiées par vous et par l'auteur ({count})",
             "Changed by you and by the author ({count})",
         ),
+        "CHOICE_LATER": ("Décider plus tard", "Decide later"),
         "CHOICE_MINE": ("Garder ma version", "Keep my version"),
         "CHOICE_NEW": ("Prendre la nouvelle", "Take the new one"),
         "CHOICE_NEVER": (

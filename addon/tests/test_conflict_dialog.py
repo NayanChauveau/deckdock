@@ -48,8 +48,18 @@ def test_a_conflict_shows_both_versions_and_records_the_choice(
     assert cells == [["Front", "mine", "q"], ["Back", "a", "new"]]
 
     combo = dialog.findChildren(QComboBox)[0]
-    assert combo.currentData() == "mine"
+    assert [combo.itemText(i) for i in range(combo.count())] == [
+        strings.text("CHOICE_LATER"),
+        strings.text("CHOICE_MINE"),
+        strings.text("CHOICE_NEW"),
+        strings.text("CHOICE_NEVER"),
+    ]
+    assert combo.currentData() is None
     combo.setCurrentIndex(1)
+    assert review.choices == {"g1": "mine"}
+    combo.setCurrentIndex(0)
+    assert review.choices == {}
+    combo.setCurrentIndex(2)
     assert review.choices == {"g1": "new"}
     (conflict,) = plan.conflicts
     assert ui.decisions(review) == {"g1": engine.decide(conflict, "new")}
