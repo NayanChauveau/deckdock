@@ -1242,7 +1242,7 @@ class AddDialog(QDialog):
                         name=e.name,
                         edition=e.edition,
                         language=", ".join(e.language),
-                        version=e.version,
+                        version=strings.version_label(e.version),
                     )
                     item = QListWidgetItem(label)
                     item.setData(Qt.ItemDataRole.UserRole, e.edition)
