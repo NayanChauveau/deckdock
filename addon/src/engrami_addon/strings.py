@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from engrami_addon.store import Subscription
+from .store import Subscription
 
 FR: dict[str, str] = {
     "ACCOUNT_RETRY_LATER": "Réessayez dans quelques instants",

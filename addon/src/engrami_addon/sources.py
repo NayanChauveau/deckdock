@@ -19,7 +19,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from engrami.format import MAX_MEDIA_BYTES, CompiledDeck, MediaEntry, check_deck
 
-from engrami_addon.account_security import (
+from .account_security import (
     AccountError,
     check_hub_url,
     is_local_http,

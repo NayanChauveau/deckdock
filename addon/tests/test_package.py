@@ -83,4 +83,31 @@ def test_package_points_to_engrami_app(tmp_path: Path) -> None:
     project = cast(
         dict[str, str], tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     )
-    assert project["version"] == "1.0.0"
+    assert project["version"] == "1.0.1"
+
+
+def test_package_loads_under_its_ankiweb_folder_name(tmp_path: Path) -> None:
+    """AnkiWeb installs the add-on in a folder named after its id: no import may name the package."""
+    import subprocess
+    import sys
+
+    folder = tmp_path / "33416300"
+    _ = shutil.copytree(
+        ROOT / "src" / "engrami_addon",
+        folder,
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    code = (
+        "import importlib, sys; sys.path.insert(0, sys.argv[1]);"
+        " [importlib.import_module('33416300.' + name) for name in"
+        " ('account', 'adapter', 'engine', 'follow_store', 'follow_sync', 'sources',"
+        " 'store', 'strings', 'token_store')];"
+        " assert 'engrami_addon' not in sys.modules"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(tmp_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

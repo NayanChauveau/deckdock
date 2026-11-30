@@ -33,7 +33,7 @@ from anki.notes import Note as AnkiNote
 from anki.notes import NoteId
 from engrami.format import CompiledDeck, MediaEntry, Notetype
 
-from engrami_addon.engine import (
+from .engine import (
     DELETED_TAG,
     LocalNote,
     LocalNotetype,
@@ -49,8 +49,8 @@ from engrami_addon.engine import (
     received_missing_plan,
     to_local_names,
 )
-from engrami_addon.sources import SourceError, Transport, fetch_deck, fetch_media
-from engrami_addon.store import (
+from .sources import SourceError, Transport, fetch_deck, fetch_media
+from .store import (
     CONFIG_KEY,
     Catalog,
     MediaRecord,

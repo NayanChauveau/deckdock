@@ -1,6 +1,6 @@
 [project]
 name = "engrami-addon"
-version = "1.0.0"
+version = "1.0.1"
 description = "Anki add-on that installs and updates decks published in the engrami/1 format"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.13"

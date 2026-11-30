@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import cast
 
-from engrami_addon.account import TOKEN_PATTERN, check_hub_url
+from .account import TOKEN_PATTERN, check_hub_url
 
 
 @dataclass(frozen=True)
