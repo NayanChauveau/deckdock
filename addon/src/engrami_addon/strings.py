@@ -79,6 +79,20 @@ FR: dict[str, str] = {
     "SUMMARY_TITLE_INSTALL": "Installation d'un deck",
     "SKIPPED_TOGGLE": "Notes ignorées ({count})",
     "OPEN_IN_BROWSER": "Ouvrir dans le navigateur",
+    "CONFLICTS_TOGGLE": "Modifiées par vous et par l'auteur ({count})",
+    "CHOICE_LATER": "Décider plus tard",
+    "CHOICE_MINE": "Garder ma version",
+    "CHOICE_NEW": "Prendre la nouvelle",
+    "CHOICE_NEVER": "Garder ma version et ne plus me demander",
+    "COMPARE": "Comparer",
+    "FIELD_COLUMN": "Champ",
+    "MINE_COLUMN": "Ma version",
+    "NEW_COLUMN": "Nouvelle version",
+    "PROTECTED_RELEASE": "Ne plus protéger",
+    "PROTECTED_RELEASED": (
+        "{count} note(s) ne sont plus protégées : elles vous seront de nouveau "
+        "proposées quand l'auteur les modifiera."
+    ),
     "CLEARS_UNDO": (
         "L'historique d'annulation d'Anki sera effacé par cette mise à jour."
     ),
@@ -196,6 +210,20 @@ EN: dict[str, str] = {
     "SUMMARY_TITLE_INSTALL": "Deck installation",
     "SKIPPED_TOGGLE": "Skipped notes ({count})",
     "OPEN_IN_BROWSER": "Open in browser",
+    "CONFLICTS_TOGGLE": "Changed by you and by the author ({count})",
+    "CHOICE_LATER": "Decide later",
+    "CHOICE_MINE": "Keep my version",
+    "CHOICE_NEW": "Take the new one",
+    "CHOICE_NEVER": "Keep mine and never ask again",
+    "COMPARE": "Compare",
+    "FIELD_COLUMN": "Field",
+    "MINE_COLUMN": "My version",
+    "NEW_COLUMN": "New version",
+    "PROTECTED_RELEASE": "Stop protecting",
+    "PROTECTED_RELEASED": (
+        "{count} note(s) are no longer protected: they will be offered again "
+        "when the author changes them."
+    ),
     "CLEARS_UNDO": ("Anki's Undo history will be cleared by this update."),
     "UPDATED": "{name}: update applied.",
     "CHANGED_SINCE_SUMMARY": (

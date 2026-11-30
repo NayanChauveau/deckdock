@@ -14,7 +14,7 @@ import os
 import re
 import unicodedata
 import urllib.parse
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -40,6 +40,8 @@ NotetypeChange = Literal["create", "update", "append_fields", "unchanged"]
 SkipReason = Literal[
     "modified_locally", "deleted_locally", "foreign_note", "no_base_conflict"
 ]
+# What the user chose for a note changed both locally and by the author.
+Choice = Literal["mine", "new", "never"]
 
 
 # --- inputs ---
@@ -126,6 +128,41 @@ class Skipped:
 
 
 @dataclass(frozen=True)
+class Conflict:
+    """A note changed locally and by the author: the user decides.
+
+    `mine` holds the local fields (local media names), `new` the deck's fields;
+    `field_order` is the notetype's field order.
+    """
+
+    guid: str
+    preview: str
+    mine: dict[str, str]
+    new: dict[str, str]
+    field_order: tuple[str, ...]
+    # The fingerprints of the two versions shown: a choice holds for these only.
+    mine_fingerprint: str = ""
+    new_fingerprint: str = ""
+
+
+@dataclass(frozen=True)
+class Decision:
+    """A choice made on a conflict, for the two versions it showed.
+
+    If the note or the author's version changed since, the choice no longer
+    applies and the note is asked about again.
+    """
+
+    choice: Choice
+    mine_fingerprint: str
+    new_fingerprint: str
+
+
+def decide(conflict: Conflict, choice: Choice) -> Decision:
+    return Decision(choice, conflict.mine_fingerprint, conflict.new_fingerprint)
+
+
+@dataclass(frozen=True)
 class Counts:
     created: int
     updated: int
@@ -148,6 +185,10 @@ class Plan:
     notetype_names: dict[str, str] = field(default_factory=dict[str, str])
     # Why the plan is blocked when the summary has its own localized text for it.
     blocked_code: str | None = None
+    # Notes changed locally and by the author, left as they are until decided.
+    conflicts: tuple[Conflict, ...] = ()
+    # Notes the user asked never to be asked about again (`Choice` "never").
+    newly_protected: frozenset[str] = frozenset()
 
 
 # The received fingerprints of an installed subscription are not on this computer
@@ -352,6 +393,25 @@ def preview(text: str) -> str:
     return _WHITESPACE.sub(" ", plain).strip()[:_PREVIEW_CHARS]
 
 
+def plain_text(text: str) -> str:
+    """A field without HTML, whitespace folded, in full (`preview` cuts it)."""
+    plain = html.unescape(_HTML_TAG.sub(" ", text))
+    return _WHITESPACE.sub(" ", plain).strip()
+
+
+def conflict_rows(c: Conflict) -> list[tuple[str, str, str, bool]]:
+    """(field, my version, new version, differs) for each field, in order."""
+    names = [
+        *c.field_order,
+        *(n for n in {**c.mine, **c.new} if n not in c.field_order),
+    ]
+    rows: list[tuple[str, str, str, bool]] = []
+    for name in names:
+        mine, new = plain_text(c.mine.get(name, "")), plain_text(c.new.get(name, ""))
+        rows.append((name, mine, new, mine != new))
+    return rows
+
+
 def _first_field(fields: dict[str, str], order: Iterable[str] = ()) -> str:
     for name in order:
         if name in fields:
@@ -480,8 +540,13 @@ class _Builder:
         mapped: dict[str, int | None],
         changed_media: set[str],
         latest: dict[str, Received],
+        choices: Mapping[str, Decision],
     ) -> None:
         self.sub: Subscription = sub
+        self.choices: Mapping[str, Decision] = choices
+        self.protected: frozenset[str] = frozenset(sub.protected)
+        self.conflicts: list[Conflict] = []
+        self.newly_protected: set[str] = set()
         self.latest: dict[str, Received] = latest
         self.local: LocalState = local
         self.mapped: dict[str, int | None] = mapped
@@ -538,8 +603,11 @@ class _Builder:
                 # recorded (applied elsewhere, while this catalog says an older
                 # version): unmodified, with that entry as its base.
                 prev = alt
-            if not same_notetype or local_fp != prev.fingerprint:
+            if not same_notetype:
                 self._skip(guid, "modified_locally", loc.fields, (), prev)
+                return
+            if local_fp != prev.fingerprint:
+                self._modified_locally(n, loc, prev, new_rec, local_fp, field_order)
                 return
             tags_changed = _fold(deck_tags) != _fold(prev.tags) or _has_tag(
                 loc.tags, DELETED_TAG
@@ -566,6 +634,62 @@ class _Builder:
                 NoteAction("record", guid, loc.note_id, None, None, None, None)
             )
         self.received[guid] = new_rec
+
+    def _modified_locally(
+        self,
+        n: Note,
+        loc: LocalNote,
+        prev: Received,
+        new_rec: Received,
+        local_fp: str,
+        field_order: tuple[str, ...],
+    ) -> None:
+        """A note the user changed: theirs, unless the author changed it too.
+
+        Only a change on both sides is a conflict, and the user's choice decides
+        it; a protected note is never updated nor reported. Keeping it (or
+        protecting it) moves its base to the new version, so it is asked about
+        again only when the author changes it again.
+        """
+        guid = n["guid"]
+        if guid in self.protected:
+            self.received[guid] = new_rec
+            return
+        if new_rec.fingerprint == prev.fingerprint:
+            self.received[guid] = prev
+            return
+        if new_rec.fingerprint == local_fp:  # the same change on both sides
+            self.received[guid] = new_rec
+            return
+        decision = self.choices.get(guid)
+        choice = (
+            decision.choice
+            if decision is not None
+            and decision.mine_fingerprint == local_fp
+            and decision.new_fingerprint == new_rec.fingerprint
+            else None
+        )
+        if choice == "new":
+            self._update(n, loc, prev.tags, tuple(sorted(set(n["tags"]))))
+            self.received[guid] = new_rec
+            return
+        if choice in ("mine", "never"):
+            if choice == "never":
+                self.newly_protected.add(guid)
+            self.received[guid] = new_rec
+            return
+        self.conflicts.append(
+            Conflict(
+                guid,
+                preview(_first_field(loc.fields, field_order)),
+                dict(loc.fields),
+                dict(n["fields"]),
+                field_order,
+                local_fp,
+                new_rec.fingerprint,
+            )
+        )
+        self._skip(guid, "modified_locally", loc.fields, (), prev)
 
     def retire(self, guid: str, prev: Received) -> None:
         # The received entry is kept: if the note comes back to the deck after
@@ -627,6 +751,7 @@ def make_plan(
     sub: Subscription,
     local: LocalState,
     latest: dict[str, Received] | None = None,
+    choices: Mapping[str, Decision] | None = None,
 ) -> Plan:
     """The plan for `deck`, from `sub.received` (the installed version's snapshot).
 
@@ -662,7 +787,7 @@ def make_plan(
     }
     field_orders = {nt["id"]: tuple(nt["fields"]) for nt in deck["notetypes"]}
 
-    builder = _Builder(sub, local, mapped, changed, latest or {})
+    builder = _Builder(sub, local, mapped, changed, latest or {}, choices or {})
     deck_guids: set[str] = set()
     for n in deck["notes"]:
         deck_guids.add(n["guid"])
@@ -694,6 +819,8 @@ def make_plan(
             ),
         ),
         notetype_names=names,
+        conflicts=tuple(builder.conflicts),
+        newly_protected=frozenset(builder.newly_protected),
     )
 
 

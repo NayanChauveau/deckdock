@@ -97,6 +97,8 @@ class Subscription:
     # Kept in the media folder (`read_received` / `write_received`), never in the
     # collection config.
     received: dict[str, Received] = field(default_factory=dict[str, Received])
+    # Notes the user keeps as they are, never updated nor asked about again.
+    protected: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -143,6 +145,8 @@ def _dump_subscription(s: Subscription) -> dict[str, object]:
             continue
         elif f.name == "notetype_ids":
             out["notetype_ids"] = dict(s.notetype_ids)
+        elif f.name == "protected":
+            out["protected"] = sorted(set(s.protected))
         else:
             out[f.name] = getattr(s, f.name)
     return out
@@ -196,6 +200,7 @@ def _load_subscription(item: object) -> Subscription:
         root_deck_anki_id=root,
         notetype_ids=_load_notetype_ids(raw.get("notetype_ids", {})),
         media=_load_media(raw.get("media", {})),
+        protected=_load_protected(raw.get("protected", [])),
     )
 
 
@@ -216,6 +221,11 @@ def _load_notetype_ids(raw: object) -> dict[str, int]:
             raise ValueError("subscription")
         out[k] = v
     return out
+
+
+def _load_protected(raw: object) -> tuple[str, ...]:
+    """The GUIDs of the protected notes (absent from catalogs made before 1.1)."""
+    return tuple(sorted({_req_str(v) for v in _seq(raw, "subscription")}))
 
 
 def _load_media(raw: object) -> dict[str, MediaRecord]:
