@@ -12,10 +12,37 @@ class AccountError(Exception):
         self.code: str = (
             code
             if code
-            in {"network", "bad_response", "insecure_url", "redirect", "rate_limited"}
+            in {
+                "network",
+                "bad_response",
+                "insecure_url",
+                "redirect",
+                "rate_limited",
+                "unauthorized",
+            }
             else "bad_response"
         )
         super().__init__(self.code)
+
+
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def is_local_http(url: str) -> bool:
+    """Plain http to exactly this machine, for a development hub."""
+    try:
+        parts = urlsplit(url)
+        return parts.scheme == "http" and parts.hostname in LOCAL_HOSTS
+    except ValueError:
+        return False
+
+
+def is_secure_url(url: str) -> bool:
+    """https anywhere, or http only to localhost / 127.0.0.1 / ::1."""
+    try:
+        return urlsplit(url).scheme == "https" or is_local_http(url)
+    except ValueError:
+        return False
 
 
 def check_hub_url(url: str) -> str | None:
@@ -32,10 +59,7 @@ def check_hub_url(url: str) -> str | None:
         ):
             return "insecure_url"
         _ = parts.port
-        if parts.scheme == "https" or (
-            parts.scheme == "http"
-            and parts.hostname in {"localhost", "127.0.0.1", "::1"}
-        ):
+        if is_secure_url(url):
             return None
     except ValueError:
         pass

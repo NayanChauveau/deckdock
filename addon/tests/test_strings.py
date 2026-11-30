@@ -156,3 +156,39 @@ def test_account_strings_exist_in_both_languages(key: str) -> None:
 )
 def test_account_retry_later_copy(lang: str, expected: str) -> None:
     assert strings.text("ACCOUNT_RETRY_LATER", lang) == expected
+
+
+@pytest.mark.parametrize(
+    ("lang", "count", "installed", "removed"),
+    [
+        (
+            "fr",
+            1,
+            "1 nouveau deck installé depuis DeckDock",
+            "1 deck retiré de vos suivis (vos cartes restent)",
+        ),
+        (
+            "fr",
+            3,
+            "3 nouveaux decks installés depuis DeckDock",
+            "3 decks retirés de vos suivis (vos cartes restent)",
+        ),
+        (
+            "en",
+            1,
+            "1 new deck installed from DeckDock",
+            "1 deck removed from your follows (your cards stay)",
+        ),
+        (
+            "en",
+            2,
+            "2 new decks installed from DeckDock",
+            "2 decks removed from your follows (your cards stay)",
+        ),
+    ],
+)
+def test_sync_notices_are_pluralized(
+    lang: str, count: int, installed: str, removed: str
+) -> None:
+    assert strings.installed_notice(count, lang) == installed
+    assert strings.removed_notice(count, lang) == removed

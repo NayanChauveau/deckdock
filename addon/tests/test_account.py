@@ -196,3 +196,214 @@ def test_device_name_truncates_at_80_code_points_with_an_emoji_at_the_edge() -> 
     name = account.device_name("h" * 70 + "🐙", "Profile", "en")
     assert len(name) == 80
     assert name == "Anki on " + "h" * 70 + "🐙 "
+
+
+# --- follows (site -> Anki) ---------------------------------------------------
+
+TOKEN = "dda_" + "f" * 43
+FOLLOW = {
+    "address": "https://HUB.test/d/demo/verbs/fr",
+    "handle": "demo",
+    "deck_id": "verbs",
+    "edition": "fr",
+    "name": "Verbes",
+    "icon": "📚",
+    "state": "available",
+    "followed_at": "2026-11-27T10:00:00Z",
+}
+
+
+def recording(
+    status: int,
+    data: object,
+    calls: list[tuple[str, str, dict[str, str], bytes | None]],
+) -> account.Transport:
+    def transport(
+        method: str, url: str, headers: dict[str, str], body: bytes | None
+    ) -> tuple[int, dict[str, str], bytes]:
+        calls.append((method, url, headers, body))
+        raw = data if isinstance(data, bytes) else json.dumps(data).encode()
+        return status, {}, raw
+
+    return transport
+
+
+def test_list_follows_200_parses_normalizes_and_drops_foreign_addresses() -> None:
+    calls: list[tuple[str, str, dict[str, str], bytes | None]] = []
+    foreign = {**FOLLOW, "address": "https://evil.test/d/demo/verbs/fr/"}
+    not_edition = {**FOLLOW, "address": "https://hub.test/compte/"}
+    withdrawn = {
+        **FOLLOW,
+        "address": "https://hub.test/d/demo/x/en/",
+        "state": "withdrawn",
+    }
+    result = account.list_follows(
+        "https://hub.test",
+        TOKEN,
+        recording(
+            200,
+            {
+                "follows": [FOLLOW, foreign, not_edition, withdrawn],
+                "revision": "abc123",
+            },
+            calls,
+        ),
+        revision="old",
+    )
+    assert result is not None
+    follows, revision = result
+    assert revision == "abc123"
+    assert follows[0].followed_at == "2026-11-27T10:00:00Z"
+    assert [(f.address, f.state) for f in follows] == [
+        ("https://hub.test/d/demo/verbs/fr/", "available"),
+        ("https://hub.test/d/demo/x/en/", "withdrawn"),
+    ]
+    method, url, headers, body = calls[0]
+    assert (method, url, body) == ("GET", "https://hub.test/api/anki/follows", None)
+    assert headers["Authorization"] == f"Bearer {TOKEN}"
+    assert headers["If-None-Match"] == '"old"'
+
+
+def test_list_follows_without_revision_sends_no_if_none_match() -> None:
+    calls: list[tuple[str, str, dict[str, str], bytes | None]] = []
+    _ = account.list_follows(
+        "https://hub.test",
+        TOKEN,
+        recording(200, {"follows": [], "revision": "r"}, calls),
+    )
+    assert "If-None-Match" not in calls[0][2]
+
+
+def test_list_follows_304_is_none_only_after_a_revision() -> None:
+    assert (
+        account.list_follows("https://hub.test", TOKEN, response(304, {}), "r1") is None
+    )
+    with pytest.raises(account.AccountError) as caught:
+        _ = account.list_follows("https://hub.test", TOKEN, response(304, {}))
+    assert caught.value.code == "redirect"
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(401, "unauthorized"), (429, "rate_limited"), (302, "redirect"), (500, "network")],
+)
+def test_list_follows_errors_never_contain_the_token(status: int, code: str) -> None:
+    with pytest.raises(account.AccountError) as caught:
+        _ = account.list_follows(
+            "https://hub.test", TOKEN, response(status, {"error": TOKEN})
+        )
+    assert caught.value.code == code
+    assert TOKEN not in str(caught.value) and TOKEN not in repr(caught.value)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"{",
+        b"[]",
+        json.dumps({"follows": [], "revision": 'a"b'}).encode(),
+        json.dumps({"follows": [], "revision": ""}).encode(),
+        json.dumps({"follows": {}, "revision": "r"}).encode(),
+        json.dumps({"follows": ["x"], "revision": "r"}).encode(),
+        json.dumps(
+            {"follows": [{**FOLLOW, "state": "gone"}], "revision": "r"}
+        ).encode(),
+        json.dumps({"follows": [{**FOLLOW, "name": 3}], "revision": "r"}).encode(),
+    ],
+)
+def test_list_follows_bad_json_is_bad_response(body: bytes) -> None:
+    def transport(
+        _method: str, _url: str, _headers: dict[str, str], _body: bytes | None
+    ) -> tuple[int, dict[str, str], bytes]:
+        return 200, {}, body
+
+    with pytest.raises(account.AccountError) as caught:
+        _ = account.list_follows("https://hub.test", TOKEN, transport)
+    assert caught.value.code == "bad_response"
+
+
+def test_list_follows_refuses_an_insecure_hub_before_any_request() -> None:
+    calls: list[tuple[str, str, dict[str, str], bytes | None]] = []
+    with pytest.raises(account.AccountError) as caught:
+        _ = account.list_follows("http://hub.test", TOKEN, recording(200, {}, calls))
+    assert caught.value.code == "insecure_url" and calls == []
+
+
+def test_account_transport_refuses_a_redirect_of_the_follows_list() -> None:
+    class Redirect:
+        status: int = 307
+        closed: bool = False
+
+        def __init__(self) -> None:
+            self.headers: dict[str, str] = {"Location": "https://evil.test"}
+
+        def read(self, _size: int = -1, /) -> bytes:
+            raise AssertionError("redirect body must never be read")
+
+        def close(self) -> None:
+            self.closed = True
+
+    redirect = Redirect()
+
+    def transport(
+        method: str, url: str, headers: dict[str, str], body: bytes | None
+    ) -> tuple[int, dict[str, str], bytes]:
+        return account_transport(method, url, headers, body, opener=lambda _r: redirect)
+
+    with pytest.raises(account.AccountError) as caught:
+        _ = account.list_follows("http://localhost:3400", TOKEN, transport)
+    assert caught.value.code == "redirect" and redirect.closed
+
+
+def test_delete_follow_sends_the_address_and_accepts_204() -> None:
+    calls: list[tuple[str, str, dict[str, str], bytes | None]] = []
+    address = "https://hub.test/d/demo/verbs/fr/"
+    account.delete_follow(
+        "https://hub.test", TOKEN, address, recording(204, b"", calls)
+    )
+    method, url, headers, body = calls[0]
+    assert (method, url) == ("DELETE", "https://hub.test/api/anki/follows")
+    assert headers["Authorization"] == f"Bearer {TOKEN}"
+    assert json.loads(body or b"{}") == {"address": address}
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "unauthorized"),
+        (429, "rate_limited"),
+        (400, "bad_response"),
+        (301, "redirect"),
+    ],
+)
+def test_delete_follow_errors(status: int, code: str) -> None:
+    with pytest.raises(account.AccountError) as caught:
+        account.delete_follow(
+            "https://hub.test", TOKEN, "https://hub.test/d/a/b/c/", response(status, {})
+        )
+    assert caught.value.code == code
+
+
+def test_account_transport_passes_304_through_without_reading_a_body() -> None:
+    class NotModified:
+        status: int = 304
+        closed: bool = False
+
+        def __init__(self) -> None:
+            self.headers: dict[str, str] = {}
+
+        def read(self, _size: int = -1, /) -> bytes:
+            raise AssertionError("a 304 has no body")
+
+        def close(self) -> None:
+            self.closed = True
+
+    reply = NotModified()
+
+    def transport(
+        method: str, url: str, headers: dict[str, str], body: bytes | None
+    ) -> tuple[int, dict[str, str], bytes]:
+        return account_transport(method, url, headers, body, opener=lambda _r: reply)
+
+    assert account.list_follows("http://localhost:3400", TOKEN, transport, "r") is None
+    assert reply.closed

@@ -452,3 +452,71 @@ def test_deeply_nested_json_is_invalid_json() -> None:
     with pytest.raises(SourceError) as exc:
         _ = fetch_deck(RAW, etag=None, transport=FakeTransport(Response(200, {}, body)))
     assert exc.value.code == "invalid_json"
+
+
+# --- local http hub (development only) ------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:3400/d/demo/x/fr/",
+        "http://127.0.0.1:3400/d/demo/x/fr/",
+        "http://[::1]:3400/d/demo/x/fr/",
+    ],
+)
+def test_parse_source_accepts_a_local_http_hub(url: str) -> None:
+    source = parse_source(url)
+    assert (source.kind, source.url) == ("base", url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://example.com/d/demo/x/fr/",
+        "http://127.0.0.1.evil.test/d/demo/x/fr/",
+        "http://localhost.evil.test/d/demo/x/fr/",
+        "http://github.com/acme/cards",
+    ],
+)
+def test_parse_source_refuses_other_http_hosts(url: str) -> None:
+    with pytest.raises(SourceError) as exc:
+        _ = parse_source(url)
+    assert exc.value.code == "invalid_url"
+
+
+def test_transport_fetches_from_a_local_http_hub() -> None:
+    url = "http://localhost:3400/d/demo/x/fr/deck.json"
+    opener = FakeOpener({url: lambda: FakeHttpResponse(200, {}, b"ok")})
+    assert urllib_transport(url, {}, 100, opener=opener).body == b"ok"
+
+
+@pytest.mark.parametrize(
+    "url", ["http://example.com/x", "http://127.0.0.1.evil.test/x"]
+)
+def test_transport_refuses_non_local_http(url: str) -> None:
+    opener = FakeOpener({})
+    with pytest.raises(SourceError) as exc:
+        _ = urllib_transport(url, {}, 100, opener=opener)
+    assert exc.value.code == "https_required" and opener.requests == []
+
+
+def test_https_source_never_redirects_to_local_http() -> None:
+    opener = FakeOpener(
+        {
+            "https://a.test/x": lambda: _redirect(
+                "https://a.test/x", "http://localhost:3400/x"
+            )
+        }
+    )
+    with pytest.raises(SourceError) as exc:
+        _ = urllib_transport("https://a.test/x", {}, 100, opener=opener)
+    assert exc.value.code == "redirect_rejected"
+
+
+def test_local_http_source_never_redirects_to_remote_http() -> None:
+    url = "http://localhost:3400/x"
+    opener = FakeOpener({url: lambda: _redirect(url, "http://example.com/y")})
+    with pytest.raises(SourceError) as exc:
+        _ = urllib_transport(url, {}, 100, opener=opener)
+    assert exc.value.code == "redirect_rejected"
