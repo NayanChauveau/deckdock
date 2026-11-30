@@ -33,6 +33,9 @@ jobs:
           cp spec/examples/valid/minimal.json "/tmp/dist/$ed/deck.json"
       - name: Check the valid dist with the local action
         uses: ./action
+        # A deck repository that pins an older Python for its own job (UV_PYTHON) still works.
+        env:
+          UV_PYTHON: "3.12"
         with:
           path: /tmp/dist
           engrami-ref: local

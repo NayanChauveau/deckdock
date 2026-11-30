@@ -70,4 +70,6 @@ runs:
             ;;
         esac
 
-        uvx --from "$SOURCE" engrami "${ARGS[@]}"
+        # The library needs Python 3.13: never the job's own choice (setup-uv's python-version sets
+        # UV_PYTHON for the whole job, a deck repository may pin 3.12).
+        uvx --python 3.13 --from "$SOURCE" engrami "${ARGS[@]}"
