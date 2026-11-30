@@ -13,7 +13,7 @@ from __future__ import annotations
 import socket
 import traceback
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -71,7 +71,9 @@ from deckdock_addon.follow_store import FollowState, FollowStore
 from deckdock_addon.follow_sync import (
     RemoteFollow,
     hub_addresses,
+    is_hub_address,
     normalize_address,
+    pending_actions,
     plan_sync,
     should_sync,
     without_pending,
@@ -113,6 +115,8 @@ from deckdock_addon.token_store import StoredToken, TokenStore
 
 DEFAULT_INTERVAL_HOURS = 24
 STARTUP_DELAY_MS = 1500
+STARTUP_RETRY_MS = 30_000
+STARTUP_RETRIES = 6  # the startup check waits up to 3 minutes for busy work to end
 
 
 # --- pure helpers (tested without Qt) -------------------------------------------
@@ -301,6 +305,7 @@ _account_generation = 0
 _account_starting = False
 _connect_dialog: ConnectDialog | None = None
 _sync_running = False
+_sync_wanted = False  # a sync skipped while busy runs once the busy work ends
 
 
 def _info(text: str, *, parent: QWidget, title: str) -> None:
@@ -422,10 +427,20 @@ def _drop_subscriptions(ids: set[str]) -> bool:
 
 
 def _set_busy(busy: bool) -> None:
-    global _busy
+    global _busy, _sync_wanted
     _busy = busy
     if _dialog is not None:
         _dialog.update_buttons()
+    if not busy and _sync_wanted:
+        _sync_wanted = False
+        epoch = _epoch
+
+        def retry() -> None:
+            if _epoch == epoch:
+                _sync_follows()
+
+        # After the current callback: the busy work may chain into another one.
+        QTimer.singleShot(0, retry)
 
 
 def _track(dialog: QDialog) -> None:
@@ -475,9 +490,10 @@ def open_manager(*_args: object) -> None:
 
 def _close_profile() -> None:
     global _startup_started, _epoch, _dialog, _account_generation, _account_starting
-    global _sync_running
+    global _sync_running, _sync_wanted
     _startup_started = False
     _sync_running = False
+    _sync_wanted = False
     _epoch += 1
     _account_generation += 1
     _account_starting = False
@@ -553,10 +569,20 @@ def _run_check(
     query.run_in_background()
 
 
-def _startup_check() -> None:
+def _startup_check(attempt: int = 0) -> None:
     global _startup_started
     collection = _collection()
-    if _startup_started or _busy or collection is None:
+    if _startup_started or collection is None:
+        return
+    if _busy:  # e.g. a follow sync installing decks: try again a bit later
+        if attempt < STARTUP_RETRIES:
+            epoch = _epoch
+
+            def retry() -> None:
+                if _epoch == epoch:
+                    _startup_check(attempt + 1)
+
+            QTimer.singleShot(STARTUP_RETRY_MS, retry)
         return
     _startup_started = True
     catalog = _read_catalog()
@@ -1260,6 +1286,7 @@ class AddDialog(QDialog):
                 return
             if self._collection is not None:
                 _save(self._collection, catalog, updated)
+                _forget_pending(sub.source_url)
             self.added = sub
             self.accept()
 
@@ -1469,7 +1496,8 @@ def _forget_account(profile: Path) -> None:
 
 
 FollowFetch = tuple[Source, FetchedDeck] | Literal["skip", "retry"]
-Listed = tuple[list[str], tuple[list[RemoteFollow], str] | None]
+# The list (None for a 304), the pending addresses deleted, those resolved without a DELETE.
+Listed = tuple[tuple[list[RemoteFollow], str] | None, frozenset[str], frozenset[str]]
 
 
 def _fetch_follow(follow: RemoteFollow, transport: Transport) -> FollowFetch:
@@ -1501,19 +1529,40 @@ def _delete_pending(hub: str, token: str, addresses: frozenset[str]) -> list[str
     return deleted
 
 
+def _without_settled(
+    pending: Mapping[str, str], settled: frozenset[str], snapshot: Mapping[str, str]
+) -> dict[str, str]:
+    """`pending` minus the addresses settled for the removal seen at sync start.
+
+    A removal made again during the sync (another time) stays pending.
+    """
+    return {
+        a: t for a, t in pending.items() if not (a in settled and snapshot.get(a) == t)
+    }
+
+
+def _postpone_sync() -> None:
+    global _sync_wanted
+    _sync_wanted = True
+
+
 def _sync_follows(*, manual: bool = False) -> None:
     """Install the decks followed on the site and drop those unfollowed there.
 
     Nothing is pushed to the account, except the pending DELETEs of removals
     made in Anki. While the add-on is busy (a review, a check, the add dialog)
-    the sync is postponed to the next pass and writes nothing.
+    the sync writes nothing and runs again once the busy work ends. The
+    callbacks re-read `follows.json`: a Remove made meanwhile is never undone.
     """
     global _sync_running
     hub = _hub_url()
     stored = _stored_account(hub)
-    if stored is None or not should_sync(
-        hub, connected=True, busy=_busy, running=_sync_running
-    ):
+    if stored is None or not hub:
+        return
+    if _busy:
+        _postpone_sync()
+        return
+    if not should_sync(hub, connected=True, busy=_busy, running=_sync_running):
         return
     epoch, generation, collection, profile = (
         _epoch,
@@ -1526,6 +1575,7 @@ def _sync_follows(*, manual: bool = False) -> None:
         FollowStore(profile / "deckdock"),
     )
     state, token, transport = follows.load(hub), stored.token, _transport(epoch)
+    snapshot = dict(state.pending)
     _sync_running = True
     _refresh_account()
 
@@ -1565,15 +1615,19 @@ def _sync_follows(*, manual: bool = False) -> None:
     def fetched(
         result: list[FollowFetch] | account.AccountError,
         known: frozenset[str],
-        revision: str,
-        pending: frozenset[str],
+        revision: str | None,
     ) -> None:
-        if not current() or _busy:
+        if not current():
             end()
             return
         if isinstance(result, account.AccountError):
             failed(result)
             return
+        if _busy:
+            _postpone_sync()
+            end()
+            return
+        fresh = follows.load(hub)
         col, catalog = _collection(), _read_catalog()
         if col is None or catalog is None:
             end()
@@ -1584,6 +1638,8 @@ def _sync_follows(*, manual: bool = False) -> None:
                 retry = retry or item == "retry"
                 continue
             source, deck = item
+            if normalize_address(source.url) in fresh.pending:
+                continue  # removed in Anki while it downloaded
             sub = new_subscription(source, source.url, deck, uuid.uuid4().hex)
             try:
                 updated = add(updated, sub)
@@ -1593,7 +1649,13 @@ def _sync_follows(*, manual: bool = False) -> None:
         if added:
             _save(col, catalog, updated)
         # A failed download keeps the revision empty: the next sync tries it again.
-        save(FollowState(known, None if retry else revision, pending))
+        save(
+            FollowState(
+                known - frozenset(fresh.pending),
+                None if retry else revision,
+                fresh.pending,
+            )
+        )
         end()
         if _dialog is not None:
             _dialog.refresh()
@@ -1610,29 +1672,48 @@ def _sync_follows(*, manual: bool = False) -> None:
         if isinstance(result, account.AccountError):
             failed(result)
             return
-        deleted, answer = result
-        pending = state.pending - frozenset(deleted)
-        if answer is None or _busy:  # 304: nothing new; busy: the next pass
-            if pending != state.pending:
-                save(replace(state, pending=pending))
+        answer, deleted, resolved = result
+        fresh = follows.load(hub)
+        pending = _without_settled(fresh.pending, deleted | resolved, snapshot)
+        if answer is None or _busy:  # 304: nothing new; busy: once it ends
+            if pending != fresh.pending:
+                save(replace(fresh, pending=pending))
+            if answer is not None:
+                _postpone_sync()
             end()
             if manual and answer is None:
                 notify(strings.SYNC_UP_TO_DATE)
             return
         remote_all, revision = answer
-        remote = without_pending(remote_all, pending)
+        remote = [
+            f
+            for f in without_pending(remote_all, pending)
+            if normalize_address(f.address) not in deleted
+        ]
         catalog = _read_catalog()
         if catalog is None:
             end()
             return
-        plan = plan_sync(remote, catalog.subscriptions, hub, state.known)
+        plan = plan_sync(remote, catalog.subscriptions, hub, fresh.known)
         known = frozenset(normalize_address(f.address) for f in remote)
-        if plan.to_unsubscribe and _drop_subscriptions(set(plan.to_unsubscribe)):
-            notify(strings.removed_notice(len(plan.to_unsubscribe)))
-            if _dialog is not None:
-                _dialog.refresh()
+        # After a DELETE the account's revision changed: ask for the full list next time.
+        keep_revision = not deleted
+        if plan.to_unsubscribe:
+            if _drop_subscriptions(set(plan.to_unsubscribe)):
+                notify(strings.removed_notice(len(plan.to_unsubscribe)))
+                if _dialog is not None:
+                    _dialog.refresh()
+            else:  # keep them known, and no 304 next time, so they are retried
+                ids = set(plan.to_unsubscribe)
+                known |= {
+                    normalize_address(s.source_url)
+                    for s in catalog.subscriptions
+                    if s.id in ids
+                }
+                keep_revision = False
+        saved_revision = revision if keep_revision else None
         if not plan.to_install:
-            save(FollowState(known, revision, pending))
+            save(FollowState(known, saved_revision, pending))
             end()
             if manual and not plan.to_unsubscribe:
                 notify(strings.SYNC_UP_TO_DATE)
@@ -1646,21 +1727,49 @@ def _sync_follows(*, manual: bool = False) -> None:
 
         _account_work(
             fetch_all,
-            lambda fetched_result: fetched(fetched_result, known, revision, pending),
+            lambda fetched_result: fetched(fetched_result, known, saved_revision),
         )
 
     def work() -> Listed:
-        deleted = _delete_pending(hub, token, state.pending)
-        return deleted, account.list_follows(hub, token, revision=state.revision)
+        # With removals pending, the full list is needed to compare follow times.
+        answer = account.list_follows(
+            hub, token, revision=None if snapshot else state.revision
+        )
+        if answer is None:
+            return None, frozenset(), frozenset()
+        to_delete, resolved = pending_actions(answer[0], snapshot)
+        return answer, frozenset(_delete_pending(hub, token, to_delete)), resolved
 
     _account_work(work, listed)
+
+
+def _forget_pending(address: str) -> None:
+    """Adding a hub deck again in Anki cancels its pending unfollow."""
+    hub = _hub_url()
+    if not hub or _collection() is None or not is_hub_address(address, hub):
+        return
+    follows = FollowStore(_profile_dir() / "deckdock")
+    state = follows.load(hub)
+    key = normalize_address(address)
+    if key not in state.pending:
+        return
+    try:
+        follows.save(
+            hub,
+            replace(
+                state, pending={a: t for a, t in state.pending.items() if a != key}
+            ),
+        )
+    except OSError:
+        traceback.print_exc()
 
 
 def _unfollow_removed(subs: Sequence[Subscription]) -> None:
     """Removing a hub subscription in a connected profile unfollows it on the account.
 
-    The address waits in `pending` until the DELETE succeeds, so a removal
-    made offline is retried by the next sync instead of being installed again.
+    The address waits in `pending` (with its removal time) until the DELETE
+    succeeds, so a removal made offline is retried by the next sync instead of
+    being installed again.
     """
     hub = _hub_url()
     stored = _stored_account(hub)
@@ -1669,14 +1778,16 @@ def _unfollow_removed(subs: Sequence[Subscription]) -> None:
     addresses = hub_addresses(subs, hub)
     if not addresses:
         return
-    epoch, profile, token = _epoch, _profile_dir(), stored.token
+    epoch, profile, token, removed_at = _epoch, _profile_dir(), stored.token, _now()
     follows = FollowStore(profile / "deckdock")
     state = follows.load(hub)
     try:
         follows.save(
             hub,
             FollowState(
-                state.known - addresses, state.revision, state.pending | addresses
+                state.known - addresses,
+                state.revision,
+                {**state.pending, **dict.fromkeys(addresses, removed_at)},
             ),
         )
     except OSError:
@@ -1693,9 +1804,14 @@ def _unfollow_removed(subs: Sequence[Subscription]) -> None:
                 _forget_account(profile)
             return  # still pending: the next sync sends it again
         latest = follows.load(hub)
+        mine = dict.fromkeys(addresses, removed_at)
         try:
             follows.save(
-                hub, replace(latest, pending=latest.pending - frozenset(result))
+                hub,
+                replace(
+                    latest,
+                    pending=_without_settled(latest.pending, frozenset(result), mine),
+                ),
             )
         except OSError:
             traceback.print_exc()

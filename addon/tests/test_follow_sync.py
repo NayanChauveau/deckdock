@@ -8,6 +8,7 @@ from deckdock_addon.follow_sync import (
     hub_addresses,
     is_hub_address,
     normalize_address,
+    pending_actions,
     plan_sync,
     should_sync,
     without_pending,
@@ -154,3 +155,18 @@ def test_pending_removals_are_not_installed_again() -> None:
 def test_hub_addresses_keeps_only_hub_editions() -> None:
     subs = [_sub(A, "a"), _sub("https://github.com/acme/cards", "g")]
     assert hub_addresses(subs, HUB) == frozenset({A})
+
+
+def test_pending_actions_compare_follow_and_removal_times() -> None:
+    removed = "2026-11-28T10:00:00+00:00"
+    older = RemoteFollow(A, "verbs", "fr", "Verbs", "available", "2026-11-27T10:00:00Z")
+    newer = RemoteFollow(B, "verbs", "en", "Verbs", "available", "2026-11-29T10:00:00Z")
+    gone = "https://deckdock.example/d/demo/gone/fr/"
+    unknown_time = "https://deckdock.example/d/demo/x/fr/"
+    no_time = RemoteFollow(unknown_time, "x", "fr", "X", "available")
+    to_delete, resolved = pending_actions(
+        [older, newer, no_time],
+        {A: removed, B: removed, gone: removed, unknown_time: removed},
+    )
+    assert to_delete == frozenset({A, unknown_time})
+    assert resolved == frozenset({B, gone})

@@ -253,6 +253,7 @@ def test_list_follows_200_parses_normalizes_and_drops_foreign_addresses() -> Non
     assert result is not None
     follows, revision = result
     assert revision == "abc123"
+    assert follows[0].followed_at == "2026-11-27T10:00:00Z"
     assert [(f.address, f.state) for f in follows] == [
         ("https://hub.test/d/demo/verbs/fr/", "available"),
         ("https://hub.test/d/demo/x/en/", "withdrawn"),

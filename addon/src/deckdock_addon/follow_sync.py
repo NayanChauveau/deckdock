@@ -9,8 +9,9 @@ account at the last successful synchronisation (`known`).
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
@@ -26,6 +27,7 @@ class RemoteFollow:
     edition: str
     name: str
     state: Literal["available", "withdrawn"]
+    followed_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -88,7 +90,7 @@ def should_sync(hub_url: str, *, connected: bool, busy: bool, running: bool) -> 
 
 
 def without_pending(
-    remote: Sequence[RemoteFollow], pending: frozenset[str]
+    remote: Sequence[RemoteFollow], pending: Collection[str]
 ) -> list[RemoteFollow]:
     """The account's follows, minus those removed in Anki whose DELETE is still pending.
 
@@ -105,3 +107,37 @@ def hub_addresses(subs: Sequence[Subscription], hub_url: str) -> frozenset[str]:
         for s in subs
         if is_hub_address(s.source_url, hub_url)
     )
+
+
+def _instant(text: str) -> datetime | None:
+    try:
+        value = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def pending_actions(
+    remote: Sequence[RemoteFollow], pending: Mapping[str, str]
+) -> tuple[frozenset[str], frozenset[str]]:
+    """`(to_delete, resolved)` for the removals made in Anki (address -> removal time).
+
+    A pending address absent from the account is resolved (already gone). One
+    followed again on the site after its removal in Anki (`followed_at` later
+    than the removal time) is resolved too: it must not be deleted, and it
+    installs again. Otherwise, or when a time is unreadable, it is deleted.
+    """
+    by_address = {normalize_address(f.address): f for f in remote}
+    to_delete: set[str] = set()
+    resolved: set[str] = set()
+    for address, removed_at in pending.items():
+        follow = by_address.get(normalize_address(address))
+        if follow is None:
+            resolved.add(address)
+            continue
+        followed, removed = _instant(follow.followed_at), _instant(removed_at)
+        if followed is not None and removed is not None and followed > removed:
+            resolved.add(address)
+        else:
+            to_delete.add(address)
+    return frozenset(to_delete), frozenset(resolved)

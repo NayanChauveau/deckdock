@@ -3,8 +3,14 @@
 `known` holds the account's addresses at the last successful synchronisation
 (the anti-loss rule of `follow_sync.plan_sync`), `revision` the list revision
 for `If-None-Match`, and `pending` the addresses removed in Anki whose
-`DELETE` has not reached the account yet. Any unreadable file reads as empty:
-an empty `known` never unsubscribes anything.
+`DELETE` has not reached the account yet, each with its removal time (a
+follow made on the site after that time is never deleted). Any unreadable
+file reads as empty: an empty `known` never unsubscribes anything.
+
+This file is per machine: AnkiWeb syncs the catalog of subscriptions, not
+`follows.json`. A removal still pending here is unknown to another computer of
+the same AnkiWeb account, which may install the deck again from the account
+until the DELETE lands; the removal time only makes that less likely.
 """
 
 from __future__ import annotations
@@ -12,7 +18,9 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
@@ -25,7 +33,7 @@ MAX_BYTES = 1_048_576
 class FollowState:
     known: frozenset[str] = frozenset()
     revision: str | None = None
-    pending: frozenset[str] = frozenset()
+    pending: Mapping[str, str] = field(default_factory=dict[str, str])
 
 
 def _addresses(value: object) -> frozenset[str] | None:
@@ -35,6 +43,20 @@ def _addresses(value: object) -> frozenset[str] | None:
     if not all(isinstance(a, str) for a in items):
         return None
     return frozenset(cast(list[str], items))
+
+
+def _pending(value: object) -> dict[str, str] | None:
+    """`{address: removal time}`; the first file shape, a plain list, gets "now"."""
+    if isinstance(value, dict):
+        items = cast(dict[object, object], value)
+        if all(isinstance(k, str) and isinstance(v, str) for k, v in items.items()):
+            return cast(dict[str, str], items)
+        return None
+    addresses = _addresses(value)
+    if addresses is None:
+        return None
+    now = datetime.now(UTC).isoformat()
+    return dict.fromkeys(addresses, now)
 
 
 class FollowStore:
@@ -53,7 +75,7 @@ class FollowStore:
         if not isinstance(value, dict):
             return FollowState()
         data = cast(dict[str, object], value)
-        known, pending = _addresses(data.get("known")), _addresses(data.get("pending"))
+        known, pending = _addresses(data.get("known")), _pending(data.get("pending"))
         revision = data.get("revision")
         if (
             data.get("hub_url") != hub_url
@@ -80,7 +102,7 @@ class FollowStore:
                         "hub_url": hub_url,
                         "known": sorted(state.known),
                         "revision": state.revision,
-                        "pending": sorted(state.pending),
+                        "pending": dict(sorted(state.pending.items())),
                     },
                     file,
                 )

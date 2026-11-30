@@ -232,12 +232,13 @@ def _follow(item: object, hub_url: str) -> RemoteFollow | None:
     if not isinstance(item, dict):
         raise AccountError("bad_response")
     data = cast(dict[str, object], item)
-    address, deck_id, edition, name, state = (
+    address, deck_id, edition, name, state, followed_at = (
         data.get("address"),
         data.get("deck_id"),
         data.get("edition"),
         data.get("name"),
         data.get("state"),
+        data.get("followed_at"),
     )
     if (
         not isinstance(address, str)
@@ -262,6 +263,7 @@ def _follow(item: object, hub_url: str) -> RemoteFollow | None:
         edition,
         name,
         "available" if state == "available" else "withdrawn",
+        followed_at if isinstance(followed_at, str) and len(followed_at) <= 64 else "",
     )
 
 
