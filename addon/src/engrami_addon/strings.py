@@ -88,7 +88,10 @@ FR: dict[str, str] = {
     "MINE_COLUMN": "Ma version",
     "NEW_COLUMN": "Nouvelle version",
     "PROTECTED_RELEASE": "Ne plus protéger",
-    "PROTECTED_RELEASED": "{count} note(s) de nouveau mise(s) à jour par l'auteur.",
+    "PROTECTED_RELEASED": (
+        "{count} note(s) ne sont plus protégées : elles vous seront de nouveau "
+        "proposées quand l'auteur les modifiera."
+    ),
     "CLEARS_UNDO": (
         "L'historique d'annulation d'Anki sera effacé par cette mise à jour."
     ),
@@ -215,7 +218,10 @@ EN: dict[str, str] = {
     "MINE_COLUMN": "My version",
     "NEW_COLUMN": "New version",
     "PROTECTED_RELEASE": "Stop protecting",
-    "PROTECTED_RELEASED": "{count} note(s) updated by the author again.",
+    "PROTECTED_RELEASED": (
+        "{count} note(s) are no longer protected: they will be offered again "
+        "when the author changes them."
+    ),
     "CLEARS_UNDO": ("Anki's Undo history will be cleared by this update."),
     "UPDATED": "{name}: update applied.",
     "CHANGED_SINCE_SUMMARY": (

@@ -4,6 +4,7 @@ from dataclasses import replace
 from engrami.format import CompiledDeck, MediaEntry, Note, Notetype
 
 from engrami_addon.engine import (
+    Choice,
     Conflict,
     Counts,
     LocalNote,
@@ -13,6 +14,7 @@ from engrami_addon.engine import (
     Plan,
     Skipped,
     conflict_rows,
+    decide,
     make_plan,
     received_fingerprint,
     summary_lines,
@@ -183,15 +185,16 @@ def test_skip_modified_locally_reports_the_conflict() -> None:
         make_sub({"g1": rec()}),
         local_state([local_note("g1", front="my edit", back="a")]),
     )
-    assert plan.conflicts == (
-        Conflict(
-            "g1",
-            "my edit",
-            {"Front": "my edit", "Back": "a"},
-            {"Front": "q", "Back": "new"},
-            ("Front", "Back"),
-        ),
+    (conflict,) = plan.conflicts
+    assert replace(conflict, mine_fingerprint="", new_fingerprint="") == Conflict(
+        "g1",
+        "my edit",
+        {"Front": "my edit", "Back": "a"},
+        {"Front": "q", "Back": "new"},
+        ("Front", "Back"),
     )
+    assert conflict.new_fingerprint == rec(back="new").fingerprint
+    assert conflict.mine_fingerprint == rec(front="my edit").fingerprint
 
 
 def test_modified_only_locally_is_silent() -> None:
@@ -206,13 +209,23 @@ def test_modified_only_locally_is_silent() -> None:
     assert plan.new_received == {"g1": rec()}
 
 
-def test_choice_new_updates_the_note() -> None:
-    plan = make_plan(
+def _edited_case() -> tuple[CompiledDeck, Subscription, LocalState]:
+    return (
         make_deck([note("g1", back="new")]),
         make_sub({"g1": rec()}),
         local_state([local_note("g1", front="my edit", note_id=7)]),
-        choices={"g1": "new"},
     )
+
+
+def _decided(choice: Choice) -> Plan:
+    """The plan of `_edited_case` with `choice` made on the conflict it reports."""
+    deck, sub, local = _edited_case()
+    (conflict,) = make_plan(deck, sub, local).conflicts
+    return make_plan(deck, sub, local, choices={"g1": decide(conflict, choice)})
+
+
+def test_choice_new_updates_the_note() -> None:
+    plan = _decided("new")
     a = only_action(plan)
     assert (a.kind, a.guid, a.note_id) == ("update", "g1", 7)
     assert a.fields == {"Front": "q", "Back": "new"}
@@ -222,12 +235,7 @@ def test_choice_new_updates_the_note() -> None:
 
 
 def test_choice_mine_moves_the_base() -> None:
-    plan = make_plan(
-        make_deck([note("g1", back="new")]),
-        make_sub({"g1": rec()}),
-        local_state([local_note("g1", front="my edit")]),
-        choices={"g1": "mine"},
-    )
+    plan = _decided("mine")
     assert plan.note_actions == ()
     assert plan.conflicts == () and plan.skipped == ()
     assert plan.new_received == {"g1": rec(back="new")}
@@ -235,12 +243,7 @@ def test_choice_mine_moves_the_base() -> None:
 
 
 def test_choice_never_protects() -> None:
-    plan = make_plan(
-        make_deck([note("g1", back="new")]),
-        make_sub({"g1": rec()}),
-        local_state([local_note("g1", front="my edit")]),
-        choices={"g1": "never"},
-    )
+    plan = _decided("never")
     assert plan.note_actions == ()
     assert plan.conflicts == () and plan.skipped == ()
     assert plan.new_received == {"g1": rec(back="new")}
@@ -269,12 +272,39 @@ def test_protected_note_deleted_locally_is_not_recreated() -> None:
 
 
 def test_choice_for_a_note_not_in_conflict_is_ignored() -> None:
-    deck = make_deck([note("g1", back="new")])
-    sub = make_sub({"g1": rec()})
-    local = local_state([local_note("g1", note_id=7)])
-    assert make_plan(deck, sub, local, choices={"g1": "mine"}) == make_plan(
-        deck, sub, local
+    deck, sub, local = _edited_case()
+    (conflict,) = make_plan(deck, sub, local).conflicts
+    unchanged = local_state([local_note("g1", note_id=7)])
+    assert make_plan(
+        deck, sub, unchanged, choices={"g1": decide(conflict, "mine")}
+    ) == make_plan(deck, sub, unchanged)
+
+
+def test_a_choice_made_on_other_versions_is_asked_again() -> None:
+    deck, sub, local = _edited_case()
+    (conflict,) = make_plan(deck, sub, local).conflicts
+    choice = {"g1": decide(conflict, "new")}
+    # The author published another version since the summary.
+    newer = make_deck([note("g1", back="newer")])
+    plan = make_plan(newer, sub, local, choices=choice)
+    assert plan.note_actions == ()
+    assert [c.guid for c in plan.conflicts] == ["g1"]
+    assert plan.new_received == {"g1": rec()}
+    # The user edited the note again since the summary.
+    edited = local_state([local_note("g1", front="edited again", note_id=7)])
+    plan = make_plan(deck, sub, edited, choices=choice)
+    assert plan.note_actions == ()
+    assert [c.guid for c in plan.conflicts] == ["g1"]
+
+
+def test_the_same_change_on_both_sides_is_no_conflict() -> None:
+    plan = make_plan(
+        make_deck([note("g1", back="new")]),
+        make_sub({"g1": rec()}),
+        local_state([local_note("g1", back="new")]),
     )
+    assert plan.conflicts == () and plan.skipped == ()
+    assert plan.new_received == {"g1": rec(back="new")}
 
 
 def test_conflict_rows_marks_differing_fields() -> None:

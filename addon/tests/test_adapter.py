@@ -31,8 +31,9 @@ from engrami_addon.adapter import (
 from engrami_addon.engine import (
     DELETED_TAG,
     RECEIVED_MISSING,
-    Choice,
+    Decision,
     Plan,
+    decide,
     make_plan,
     summary_lines,
 )
@@ -68,7 +69,7 @@ def run(
     profile_dir: Path,
     *,
     confirmed: bool = False,
-    choices: dict[str, Choice] | None = None,
+    choices: dict[str, Decision] | None = None,
 ) -> tuple[Subscription, Plan]:
     return update_subscription(
         col,
@@ -270,8 +271,10 @@ def test_apply_take_new_updates_a_locally_edited_note_and_keeps_reviews(
     new_sub, card_id, _ = _edit_then_new_version(col, server, sub, profile_dir)
 
     published = cast(CompiledDeck, json.loads(server.decks[0]))
-    preview = preview_plan(col, published, new_sub, choices={"hw-reversed-1": "new"})
-    _, plan = run(col, server, new_sub, profile_dir, choices={"hw-reversed-1": "new"})
+    (conflict,) = preview_plan(col, published, new_sub).conflicts
+    choices = {"hw-reversed-1": decide(conflict, "new")}
+    preview = preview_plan(col, published, new_sub, choices=choices)
+    _, plan = run(col, server, new_sub, profile_dir, choices=choices)
 
     assert preview == plan
     assert plan.conflicts == () and plan.skipped == ()
@@ -284,8 +287,14 @@ def test_apply_never_protects_and_next_update_is_silent(
 ) -> None:
     new_sub, _, _ = _edit_then_new_version(col, server, sub, profile_dir)
 
+    published = cast(CompiledDeck, json.loads(server.decks[0]))
+    (conflict,) = preview_plan(col, published, new_sub).conflicts
     kept, plan = run(
-        col, server, new_sub, profile_dir, choices={"hw-reversed-1": "never"}
+        col,
+        server,
+        new_sub,
+        profile_dir,
+        choices={"hw-reversed-1": decide(conflict, "never")},
     )
     assert kept.protected == ("hw-reversed-1",)
     assert plan.conflicts == ()

@@ -140,6 +140,26 @@ class Conflict:
     mine: dict[str, str]
     new: dict[str, str]
     field_order: tuple[str, ...]
+    # The fingerprints of the two versions shown: a choice holds for these only.
+    mine_fingerprint: str = ""
+    new_fingerprint: str = ""
+
+
+@dataclass(frozen=True)
+class Decision:
+    """A choice made on a conflict, for the two versions it showed.
+
+    If the note or the author's version changed since, the choice no longer
+    applies and the note is asked about again.
+    """
+
+    choice: Choice
+    mine_fingerprint: str
+    new_fingerprint: str
+
+
+def decide(conflict: Conflict, choice: Choice) -> Decision:
+    return Decision(choice, conflict.mine_fingerprint, conflict.new_fingerprint)
 
 
 @dataclass(frozen=True)
@@ -520,10 +540,10 @@ class _Builder:
         mapped: dict[str, int | None],
         changed_media: set[str],
         latest: dict[str, Received],
-        choices: Mapping[str, Choice],
+        choices: Mapping[str, Decision],
     ) -> None:
         self.sub: Subscription = sub
-        self.choices: Mapping[str, Choice] = choices
+        self.choices: Mapping[str, Decision] = choices
         self.protected: frozenset[str] = frozenset(sub.protected)
         self.conflicts: list[Conflict] = []
         self.newly_protected: set[str] = set()
@@ -587,7 +607,7 @@ class _Builder:
                 self._skip(guid, "modified_locally", loc.fields, (), prev)
                 return
             if local_fp != prev.fingerprint:
-                self._modified_locally(n, loc, prev, new_rec, field_order)
+                self._modified_locally(n, loc, prev, new_rec, local_fp, field_order)
                 return
             tags_changed = _fold(deck_tags) != _fold(prev.tags) or _has_tag(
                 loc.tags, DELETED_TAG
@@ -621,6 +641,7 @@ class _Builder:
         loc: LocalNote,
         prev: Received,
         new_rec: Received,
+        local_fp: str,
         field_order: tuple[str, ...],
     ) -> None:
         """A note the user changed: theirs, unless the author changed it too.
@@ -637,7 +658,17 @@ class _Builder:
         if new_rec.fingerprint == prev.fingerprint:
             self.received[guid] = prev
             return
-        choice = self.choices.get(guid)
+        if new_rec.fingerprint == local_fp:  # the same change on both sides
+            self.received[guid] = new_rec
+            return
+        decision = self.choices.get(guid)
+        choice = (
+            decision.choice
+            if decision is not None
+            and decision.mine_fingerprint == local_fp
+            and decision.new_fingerprint == new_rec.fingerprint
+            else None
+        )
         if choice == "new":
             self._update(n, loc, prev.tags, tuple(sorted(set(n["tags"]))))
             self.received[guid] = new_rec
@@ -654,6 +685,8 @@ class _Builder:
                 dict(loc.fields),
                 dict(n["fields"]),
                 field_order,
+                local_fp,
+                new_rec.fingerprint,
             )
         )
         self._skip(guid, "modified_locally", loc.fields, (), prev)
@@ -718,7 +751,7 @@ def make_plan(
     sub: Subscription,
     local: LocalState,
     latest: dict[str, Received] | None = None,
-    choices: Mapping[str, Choice] | None = None,
+    choices: Mapping[str, Decision] | None = None,
 ) -> Plan:
     """The plan for `deck`, from `sub.received` (the installed version's snapshot).
 

@@ -16,7 +16,10 @@ Quand l'apprenant a modifié une note dans Anki et que l'auteur la change aussi,
    par l'apprenant reste la sienne, sans rien signaler (sa base reçue ne bouge pas).
 2. **Dans la fenêtre de mise à jour**, chaque conflit montre la version de l'apprenant et la
    nouvelle, côte à côte, champ par champ (les champs différents mis en évidence), avec les trois
-   choix. Par défaut : garder ma version (le comportement d'aujourd'hui).
+   choix. Sans choix explicite, la note n'est pas touchée et sera reproposée à la mise à jour
+   suivante (le comportement d'aujourd'hui) ; un choix ne vaut que pour les deux versions montrées
+   (si l'auteur republie ou si l'apprenant modifie encore la note entre-temps, elle est reproposée).
+   Une même modification faite des deux côtés n'est pas un conflit.
 3. **Prendre la nouvelle** : la note est mise à jour à l'application, comme une mise à jour normale
    (champs et étiquettes du deck, historique de révision intact), dans la même opération annulable.
 4. **Garder ma version** : la note n'est pas touchée ; la version reçue avance (la nouvelle devient

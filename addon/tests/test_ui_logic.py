@@ -306,12 +306,15 @@ def _conflict_review() -> ui.Review:
     return ui.Review(make_sub(), plan, None)
 
 
-def test_review_choices_default_to_keeping_my_version() -> None:
+def test_only_explicit_choices_are_applied() -> None:
     review = _conflict_review()
+    assert review.plan is not None
+    (conflict,) = review.plan.conflicts
+    # Applying without choosing changes nothing: the note is asked about again.
     assert review.choices == {}
-    assert ui.choices_with_defaults(review) == {"g1": "mine"}
+    assert ui.decisions(review) == {}
     review.choices["g1"] = "new"
-    assert ui.choices_with_defaults(review) == {"g1": "new"}
+    assert ui.decisions(review) == {"g1": engine.decide(conflict, "new")}
 
 
 def test_conflicts_are_not_listed_again_among_skipped_notes() -> None:

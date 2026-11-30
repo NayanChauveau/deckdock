@@ -51,4 +51,5 @@ def test_a_conflict_shows_both_versions_and_records_the_choice(
     assert combo.currentData() == "mine"
     combo.setCurrentIndex(1)
     assert review.choices == {"g1": "new"}
-    assert ui.choices_with_defaults(review) == {"g1": "new"}
+    (conflict,) = plan.conflicts
+    assert ui.decisions(review) == {"g1": engine.decide(conflict, "new")}

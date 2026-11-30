@@ -35,7 +35,7 @@ from engrami.format import CompiledDeck, MediaEntry, Notetype
 
 from .engine import (
     DELETED_TAG,
-    Choice,
+    Decision,
     LocalNote,
     LocalNotetype,
     LocalState,
@@ -820,7 +820,7 @@ def _plan(
     deck: CompiledDeck,
     sub: Subscription,
     exclude: frozenset[int],
-    choices: Mapping[str, Choice] | None = None,
+    choices: Mapping[str, Decision] | None = None,
 ) -> tuple[Subscription, Plan]:
     loaded = with_received(col, sub)
     if loaded is None:
@@ -844,7 +844,7 @@ def preview_plan(
     col: Collection,
     deck: CompiledDeck,
     sub: Subscription,
-    choices: Mapping[str, Choice] | None = None,
+    choices: Mapping[str, Decision] | None = None,
 ) -> Plan:
     """The plan `apply_download` starts from for `deck`; writes nothing."""
     prepared, exclude = _prepare(col, deck, sub)
@@ -884,7 +884,7 @@ def apply_download(
     profile_dir: Path,
     confirmed_full_sync: bool,
     undo_label: str,
-    choices: Mapping[str, Choice] | None = None,
+    choices: Mapping[str, Decision] | None = None,
 ) -> tuple[Subscription, Plan]:
     """Plan on the current collection, write the downloaded media, then apply.
 
@@ -930,7 +930,7 @@ def update_subscription(
     profile_dir: Path,
     confirmed_full_sync: bool,
     undo_label: str,
-    choices: Mapping[str, Choice] | None = None,
+    choices: Mapping[str, Decision] | None = None,
 ) -> tuple[Subscription, Plan]:
     """Download (`download_update`), then plan and apply (`apply_download`).
 

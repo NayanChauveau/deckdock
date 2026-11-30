@@ -248,8 +248,14 @@ def test_conflict_labels_in_both_languages() -> None:
         "NEW_COLUMN": ("Nouvelle version", "New version"),
         "PROTECTED_RELEASE": ("Ne plus protéger", "Stop protecting"),
         "PROTECTED_RELEASED": (
-            "{count} note(s) de nouveau mise(s) à jour par l'auteur.",
-            "{count} note(s) updated by the author again.",
+            (
+                "{count} note(s) ne sont plus protégées : elles vous seront de nouveau "
+                "proposées quand l'auteur les modifiera."
+            ),
+            (
+                "{count} note(s) are no longer protected: they will be offered again "
+                "when the author changes them."
+            ),
         ),
     }
     for key, (fr, en) in expected.items():

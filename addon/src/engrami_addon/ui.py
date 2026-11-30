@@ -68,7 +68,16 @@ from .adapter import (
     download_update,
     preview_plan,
 )
-from .engine import Choice, Conflict, Plan, Skipped, conflict_rows, summary_lines
+from .engine import (
+    Choice,
+    Conflict,
+    Decision,
+    Plan,
+    Skipped,
+    conflict_rows,
+    decide,
+    summary_lines,
+)
 from .follow_store import FollowState, FollowStore
 from .follow_sync import (
     RemoteFollow,
@@ -243,11 +252,19 @@ def clears_undo(plan: Plan) -> bool:
     )
 
 
-def choices_with_defaults(review: Review) -> dict[str, Choice]:
-    """The choice for each conflict of the review; keeping mine when none was made."""
+def decisions(review: Review) -> dict[str, Decision]:
+    """The choices the user made, each for the versions the window showed.
+
+    A conflict left untouched gets no decision: the note stays as it is and is
+    asked about again at the next update.
+    """
     if review.plan is None:
         return {}
-    return {c.guid: review.choices.get(c.guid, "mine") for c in review.plan.conflicts}
+    return {
+        c.guid: decide(c, review.choices[c.guid])
+        for c in review.plan.conflicts
+        if c.guid in review.choices
+    }
 
 
 def other_skipped(plan: Plan) -> tuple[Skipped, ...]:
@@ -733,7 +750,7 @@ def _apply_next(
     review, rest = todo[0], todo[1:]
     sub = review.sub
     confirmed = review.needs_full_sync
-    choices = choices_with_defaults(review)
+    choices = decisions(review)
     transport = _transport(epoch)
     profile_dir = _profile_dir()
     label = strings.undo_label(sub.name)
