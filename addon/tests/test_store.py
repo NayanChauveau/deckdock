@@ -7,8 +7,8 @@ from typing import Any, cast
 
 import pytest
 
-from deckdock_addon import store
-from deckdock_addon.store import (
+from engrami_addon import store
+from engrami_addon.store import (
     CONFIG_KEY,
     Catalog,
     ConflictingEdition,
@@ -109,7 +109,7 @@ def test_same_synced_ignores_the_check_state() -> None:
 
 def test_check_state_file_round_trip(tmp_path: Path) -> None:
     path = store.check_state_path(tmp_path)
-    assert path == tmp_path / "deckdock" / "state.json"
+    assert path == tmp_path / "engrami" / "state.json"
     assert store.read_check_state(path) == {}
     one = make_sub(etag="e", last_checked_at="T", available_version="v2")
     two = make_sub(id="s2", deck_id="deck-2", last_error="not_found")
@@ -224,7 +224,7 @@ def test_fingerprint_is_order_independent_and_pinned() -> None:
 
 def test_full_versions_atomic_and_tolerant(tmp_path: Path) -> None:
     path = store.full_versions_path(tmp_path, "s1")
-    assert path == tmp_path / "deckdock" / "s1.json"
+    assert path == tmp_path / "engrami" / "s1.json"
     assert store.read_full_versions(path) == {}
     versions = {"g1": {"Front": "a"}}
     store.write_full_versions(path, versions)
@@ -251,12 +251,12 @@ R3 = {"g3": Received("2" * 16, ("x",))}
 
 def test_received_path(tmp_path: Path) -> None:
     path = store.received_path(tmp_path, "deck-1", "fr")
-    assert path == tmp_path / "_deckdock_deck-1_fr.json"
+    assert path == tmp_path / "_engrami_deck-1_fr.json"
 
 
 def test_received_path_is_portable(tmp_path: Path) -> None:
     name = store.received_path(tmp_path, "My_Deck", 'fr:ca/x"?é').name
-    assert name == "_deckdock_%4Dy%5F%44eck_fr%3Aca%2Fx%22%3F%C3%A9.json"
+    assert name == "_engrami_%4Dy%5F%44eck_fr%3Aca%2Fx%22%3F%C3%A9.json"
     assert not set(name) & set('<>:"/\\|?* ')
     # Case-insensitive file systems: names differing only by case stay distinct.
     upper = store.received_path(tmp_path, "Deck", "fr").name
@@ -273,7 +273,7 @@ def test_received_path_stays_under_120_bytes(tmp_path: Path) -> None:
     long_id = "d" * 300
     path = store.received_path(tmp_path, long_id, "fr")
     assert len(path.name.encode("utf-8")) <= 120
-    assert path.name.startswith("_deckdock_") and path.name.endswith(".json")
+    assert path.name.startswith("_engrami_") and path.name.endswith(".json")
     assert path == store.received_path(tmp_path, long_id, "fr")
     assert path != store.received_path(tmp_path, long_id, "en")
     emoji = store.received_path(tmp_path, "é" * 40, "fr")
@@ -290,7 +290,7 @@ def test_received_round_trip_and_file_format(tmp_path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert "é" in text and ", " not in text and ": " not in text
     assert json.loads(text) == {
-        "format": "deckdock-received/1",
+        "format": "engrami-received/1",
         "deck_id": "deck-1",
         "edition": "fr",
         "latest": "v1",
@@ -402,7 +402,7 @@ def test_received_unusable_files_read_as_none(tmp_path: Path) -> None:
     _ = path.write_bytes(b"\xff\xfe")
     assert store.read_received(path, "v1", "s1") is None
     check([1])
-    check({**good, "format": "deckdock-received/2"})
+    check({**good, "format": "engrami-received/2"})
     check({**good, "deck_id": "other"})
     check({**good, "edition": "en"})
     check({**good, "snapshots": []})
@@ -470,3 +470,51 @@ def test_read_latest_received(tmp_path: Path) -> None:
     assert store.read_latest_received(path) == R2
     _ = path.write_text("{broken", encoding="utf-8")
     assert store.read_latest_received(path) == {}
+
+
+class _Config:
+    def __init__(self, values: dict[str, object]) -> None:
+        self.values: dict[str, object] = values
+
+    def get_config(self, key: str, default: object = None, /) -> object:
+        return self.values.get(key, default)
+
+    def set_config(self, key: str, value: object, /) -> object:
+        self.values[key] = value
+        return None
+
+
+def test_catalog_falls_back_to_the_pre_rename_key() -> None:
+    sub = store.Subscription(
+        "s1", "https://h.test/d/a/b/fr/", "https://h.test/d/a/b/", "b", "fr", "B"
+    )
+    legacy = store.dump_catalog(store.Catalog((sub,)))
+    col = _Config({"deckdock": legacy})
+    assert [s.id for s in store.read_catalog(col).subscriptions] == ["s1"]
+    store.write_catalog(col, store.Catalog(()))
+    assert store.read_catalog(col).subscriptions == ()
+    assert col.values["deckdock"] == legacy  # the synced old key is left alone
+
+
+def test_profile_folder_is_moved_once(tmp_path: Path) -> None:
+    (tmp_path / "deckdock").mkdir()
+    _ = (tmp_path / "deckdock" / "account.json").write_text("{}")
+    store.migrate_profile_folder(tmp_path)
+    assert (tmp_path / "engrami" / "account.json").read_text() == "{}"
+    assert not (tmp_path / "deckdock").exists()
+    (tmp_path / "deckdock").mkdir()
+    store.migrate_profile_folder(tmp_path)  # never overwrites the new folder
+    assert (tmp_path / "engrami" / "account.json").exists()
+
+
+def test_received_file_falls_back_to_the_pre_rename_name(tmp_path: Path) -> None:
+    path = store.received_path(tmp_path, "deck-1", "fr")
+    assert store.write_received(path, "deck-1", "fr", "v1", R1, subscription="s1")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["format"] = "deckdock-received/1"
+    legacy = path.with_name(path.name.replace("_engrami_", "_deckdock_", 1))
+    _ = legacy.write_text(json.dumps(data), encoding="utf-8")
+    path.unlink()
+    assert store.read_received(path, "v1", "s1") == R1
+    assert store.write_received(path, "deck-1", "fr", "v2", R1, subscription="s1")
+    assert path.exists()  # written under the new name only

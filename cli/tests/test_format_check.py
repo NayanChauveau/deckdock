@@ -7,9 +7,9 @@ from typing import cast
 
 import pytest
 
-from deckdock.cli import main
-from deckdock.format import FORMAT, CompiledDeck, check_deck, check_dist
-from deckdock.format import check as check_module
+from engrami.cli import main
+from engrami.format import FORMAT, CompiledDeck, check_deck, check_dist
+from engrami.format import check as check_module
 
 Deck = dict[str, object]
 
@@ -69,8 +69,8 @@ def test_unknown_top_level_key():
 
 def test_wrong_format_version():
     data = minimal()
-    data["format"] = "deckdock/2"
-    assert "format must be 'deckdock/1'" in messages(data)
+    data["format"] = "engrami/2"
+    assert "format must be 'engrami/1'" in messages(data)
 
 
 def test_duplicate_guid():
@@ -522,3 +522,10 @@ def test_icon_must_be_a_string():
     data = minimal()
     cast(Deck, data["deck"])["icon"] = 5
     assert [issue.where for issue in check_deck(data)] == ["deck.icon"]
+
+
+def test_legacy_deckdock_format_is_still_read():
+    """Decks compiled before the DeckDock -> Engrami rename stay valid."""
+    data = minimal()
+    data["format"] = "deckdock/1"
+    assert messages(data) == ""

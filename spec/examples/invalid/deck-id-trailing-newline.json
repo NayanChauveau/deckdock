@@ -1,5 +1,5 @@
 {
-  "format": "deckdock/1",
+  "format": "engrami/1",
   "deck": {
     "id": "hello-deck\n",
     "edition": "en",
@@ -12,7 +12,7 @@
   "notetypes": [
     {
       "id": "basic",
-      "name": "DeckDock Basic",
+      "name": "Engrami Basic",
       "kind": "standard",
       "fields": [
         "Front",

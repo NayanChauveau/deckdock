@@ -31,13 +31,17 @@ Ce tableau est le **contrat** entre les trois dépôts. Toute session qui renomm
 - **Format** : les lecteurs (vérificateur `engrami check`, hub, extension) acceptent `engrami/1` **et** l'ancien
   `deckdock/1` ; tout ce qui écrit produit `engrami/1`.
 - **Variables d'environnement** de l'Action et de la CLI : lire `ENGRAMI_*`, puis à défaut `DECKDOCK_*`.
-- **Extension** : au chargement, si la clé `engrami` est absente et `deckdock` présente, la copier puis retirer
-  l'ancienne ; déplacer `<profil>/deckdock/` vers `<profil>/engrami/` s'il n'existe pas encore ; lire
+- **Extension** : si la clé `engrami` est absente, lire `deckdock` ; la première écriture va dans `engrami`, et
+  l'ancienne clé (synchronisée par AnkiWeb) est laissée telle quelle ; le marqueur de type de note `deckdock` est
+  reconnu comme `engrami` ; l'index `deckdock-index/1` reste accepté ; déplacer `<profil>/deckdock/` vers `<profil>/engrami/` s'il n'existe pas encore ; lire
   `_deckdock_*.json` si `_engrami_*.json` est absent, et n'écrire que le nouveau nom. Testé.
 - **Jetons** : le hub n'accepte que les nouveaux préfixes (les jetons de dev seront recréés).
 - La clé `deck_manager` de l'ancien Deck Manager n'est **jamais** touchée.
 
 ## Ce qu'on ne renomme pas
+
+- **La graine des GUID** : `card_guid` dérive toujours de `"deckdock"`. La changer changerait tous les GUID et
+  ferait perdre la progression des apprenants. C'est le seul « deckdock » qui doit rester pour toujours.
 
 - L'historique : les plans et specs datés de `docs/superpowers/` et `docs/plans-agents/`, les messages de commit.
   Seuls les documents vivants changent (README, guides, AGENTS.md, spec, CONTRIBUTING, textes du site).

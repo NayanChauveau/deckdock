@@ -1,9 +1,9 @@
 import unicodedata
 from dataclasses import replace
 
-from deckdock.format import CompiledDeck, MediaEntry, Note, Notetype
+from engrami.format import CompiledDeck, MediaEntry, Note, Notetype
 
-from deckdock_addon.engine import (
+from engrami_addon.engine import (
     Counts,
     LocalNote,
     LocalNotetype,
@@ -17,10 +17,10 @@ from deckdock_addon.engine import (
     to_local_names,
     to_origin_names,
 )
-from deckdock_addon.store import MediaRecord, Received, Subscription
+from engrami_addon.store import MediaRecord, Received, Subscription
 
 NT_ID = 100
-DELETED = "DeckDock::Deleted"
+DELETED = "Engrami::Deleted"
 
 
 def notetype(
@@ -65,7 +65,7 @@ def make_deck(
     media: list[MediaEntry] | None = None,
 ) -> CompiledDeck:
     return {
-        "format": "deckdock/1",
+        "format": "engrami/1",
         "deck": {
             "id": "deck-1",
             "edition": "fr",
@@ -286,17 +286,17 @@ def test_tags_user_tags_kept_and_received_replaced() -> None:
     assert plan.new_received["g1"].tags == ("keep", "new")
 
 
-def test_deckdock_tags_ignored_in_comparison() -> None:
+def test_engrami_tags_ignored_in_comparison() -> None:
     # Plugin tags do not make a note look modified and are not user tags.
     plan = make_plan(
         make_deck([note("g1")]),
         make_sub({"g1": rec()}),
-        local_state([local_note("g1", tags=("DeckDock::Other", "mine"))]),
+        local_state([local_note("g1", tags=("Engrami::Other", "mine"))]),
     )
     assert plan.note_actions == ()
     assert plan.skipped == ()
 
-    # A retired note that reappears in the deck loses DeckDock::Deleted.
+    # A retired note that reappears in the deck loses Engrami::Deleted.
     plan = make_plan(
         make_deck([note("g1", tags=("t",))]),
         make_sub(),
@@ -819,7 +819,7 @@ def test_tag_case_does_not_retire_a_note_again() -> None:
     plan = make_plan(
         make_deck([]),
         make_sub({"g1": rec()}),
-        local_state([local_note("g1", tags=("deckdock::deleted",))]),
+        local_state([local_note("g1", tags=("engrami::deleted",))]),
     )
     assert plan.note_actions == ()
     assert plan.counts.retired == 0
@@ -839,7 +839,7 @@ def test_tag_merge_compares_tags_without_case() -> None:
     plan = make_plan(
         make_deck([note("g1", back="new", tags=("world",))]),
         make_sub({"g1": rec(tags=("hello",))}),
-        local_state([local_note("g1", tags=("Hello", "Mine", "deckdock::deleted"))]),
+        local_state([local_note("g1", tags=("Hello", "Mine", "engrami::deleted"))]),
     )
     assert only_action(plan).tags == ("Mine", "world")
     # A deck tag the note already has in another case is kept once.

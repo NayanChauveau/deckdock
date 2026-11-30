@@ -1,11 +1,11 @@
-"""Copy the deckdock library from ../cli into the add-on's vendor directory."""
+"""Copy the engrami library from ../cli into the add-on's vendor directory."""
 
 import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT.parent / "cli" / "src" / "deckdock"
-DEST = ROOT / "src" / "deckdock_addon" / "vendor" / "deckdock"
+SRC = ROOT.parent / "cli" / "src" / "engrami"
+DEST = ROOT / "src" / "engrami_addon" / "vendor" / "engrami"
 
 
 def vendor(src: Path, dest: Path) -> None:

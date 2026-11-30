@@ -6,8 +6,8 @@ import json
 
 import pytest
 
-from deckdock_addon import account
-from deckdock_addon.sources import account_transport
+from engrami_addon import account
+from engrami_addon.sources import account_transport
 
 
 def response(status: int, data: object) -> account.Transport:
@@ -38,7 +38,7 @@ def test_poll_errors(error: str, expected: str) -> None:
 
 
 def test_success_rate_limit_and_identity() -> None:
-    token = "dda_" + "a" * 43
+    token = "ena_" + "a" * 43
     result = account.poll_once(
         "https://hub.test",
         "a" * 43,
@@ -118,7 +118,7 @@ def test_allowed_urls(url: str) -> None:
 
 @pytest.mark.parametrize("status", [302, 307, 500])
 def test_errors_never_contain_secrets(status: int) -> None:
-    token = "dda_" + "z" * 43
+    token = "ena_" + "z" * 43
     with pytest.raises(account.AccountError) as caught:
         _ = account.whoami(
             "https://hub.test", token, response(status, {"error": token})
@@ -129,7 +129,7 @@ def test_errors_never_contain_secrets(status: int) -> None:
 
 
 def test_unexpected_transport_failure_is_sanitized() -> None:
-    token = "dda_" + "z" * 43
+    token = "ena_" + "z" * 43
 
     def transport(
         _method: str, _url: str, _headers: dict[str, str], _body: bytes | None
@@ -200,7 +200,7 @@ def test_device_name_truncates_at_80_code_points_with_an_emoji_at_the_edge() -> 
 
 # --- follows (site -> Anki) ---------------------------------------------------
 
-TOKEN = "dda_" + "f" * 43
+TOKEN = "ena_" + "f" * 43
 FOLLOW = {
     "address": "https://HUB.test/d/demo/verbs/fr",
     "handle": "demo",

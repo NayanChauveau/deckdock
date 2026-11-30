@@ -7,7 +7,7 @@ from typing import cast, override
 
 import pytest
 
-from deckdock.cli import main
+from engrami.cli import main
 
 TOKEN = "s3cr3t-token-value"
 
@@ -70,8 +70,8 @@ def dist(tmp_path: Path) -> Path:
 
 @pytest.fixture(autouse=True)
 def token(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DECKDOCK_TOKEN", TOKEN)
-    monkeypatch.delenv("DECKDOCK_HUB_URL", raising=False)
+    monkeypatch.setenv("ENGRAMI_TOKEN", TOKEN)
+    monkeypatch.delenv("ENGRAMI_HUB_URL", raising=False)
 
 
 def test_cli_publishes_each_edition_and_prints_plain_text(
@@ -88,7 +88,7 @@ def test_cli_publishes_each_edition_and_prints_plain_text(
 def test_cli_hub_url_from_environment(
     hub: Hub, dist: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    monkeypatch.setenv("DECKDOCK_HUB_URL", hub.url)
+    monkeypatch.setenv("ENGRAMI_HUB_URL", hub.url)
     assert main(["publish", str(dist)]) == 0
     assert len(hub.requests) == 2
 
@@ -108,9 +108,9 @@ def test_cli_requires_token(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ):
-    monkeypatch.delenv("DECKDOCK_TOKEN")
+    monkeypatch.delenv("ENGRAMI_TOKEN")
     assert main(["publish", str(dist), "--hub", hub.url]) == 1
-    assert "DECKDOCK_TOKEN" in capsys.readouterr().err
+    assert "ENGRAMI_TOKEN" in capsys.readouterr().err
     assert hub.requests == []
 
 
@@ -173,10 +173,20 @@ def test_publish_module_imports_on_python_older_than_3_10():
         [
             cast(str, _old_python()),
             "-c",
-            f"import sys; sys.path.insert(0, {str(src)!r}); import deckdock.publish",
+            f"import sys; sys.path.insert(0, {str(src)!r}); import engrami.publish",
         ],
         capture_output=True,
         text=True,
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_env_falls_back_to_pre_rename_names():
+    from engrami.publish import env_value
+
+    assert env_value({"DECKDOCK_TOKEN": "old"}, "TOKEN") == "old"
+    assert (
+        env_value({"ENGRAMI_TOKEN": "new", "DECKDOCK_TOKEN": "old"}, "TOKEN") == "new"
+    )
+    assert env_value({}, "TOKEN") == ""

@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-import deckdock_addon
+import engrami_addon
 
-ADDON_SRC = Path(deckdock_addon.__file__).resolve().parent
-LIB_SRC = Path(__file__).resolve().parents[2] / "cli" / "src" / "deckdock"
+ADDON_SRC = Path(engrami_addon.__file__).resolve().parent
+LIB_SRC = Path(__file__).resolve().parents[2] / "cli" / "src" / "engrami"
 
 
 def _lib_files(root: Path) -> set[Path]:
@@ -22,7 +22,7 @@ def _lib_files(root: Path) -> set[Path]:
 
 
 def test_vendored_copy_matches_library() -> None:
-    vendored = deckdock_addon.VENDOR_DIR / "deckdock"
+    vendored = engrami_addon.VENDOR_DIR / "engrami"
     expected = _lib_files(LIB_SRC)
     assert expected
     assert _lib_files(vendored) == expected
@@ -33,11 +33,11 @@ def test_vendored_copy_matches_library() -> None:
 def test_import_does_not_require_aqt(monkeypatch: pytest.MonkeyPatch) -> None:
     # aqt is a dev dependency (to type-check ui.py): hide it for this import.
     monkeypatch.setitem(sys.modules, "aqt", None)
-    monkeypatch.delitem(sys.modules, "deckdock_addon")
-    monkeypatch.delitem(sys.modules, "deckdock_addon.ui", raising=False)
-    _ = importlib.import_module("deckdock_addon")
-    assert "deckdock_addon.ui" not in sys.modules
-    assert str(deckdock_addon.VENDOR_DIR) in sys.path
+    monkeypatch.delitem(sys.modules, "engrami_addon")
+    monkeypatch.delitem(sys.modules, "engrami_addon.ui", raising=False)
+    _ = importlib.import_module("engrami_addon")
+    assert "engrami_addon.ui" not in sys.modules
+    assert str(engrami_addon.VENDOR_DIR) in sys.path
 
 
 @pytest.mark.parametrize("name", ["engine.py", "sources.py"])

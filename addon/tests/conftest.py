@@ -1,4 +1,4 @@
-"""Shared fixtures: deckdock/1 example decks, a fake HTTPS server, a temporary collection."""
+"""Shared fixtures: engrami/1 example decks, a fake HTTPS server, a temporary collection."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 from anki.collection import Collection
-from deckdock.format import CompiledDeck, MediaEntry, Note, Notetype
+from engrami.format import CompiledDeck, MediaEntry, Note, Notetype
 
-from deckdock_addon.sources import Response, SourceError
-from deckdock_addon.store import Subscription
+from engrami_addon.sources import Response, SourceError
+from engrami_addon.store import Subscription
 
 BASE_URL = "https://decks.example.test/hello-world/en/"
 
@@ -138,7 +138,7 @@ def build_deck(
         },
     ]
     return {
-        "format": "deckdock/1",
+        "format": "engrami/1",
         "deck": {
             "id": "hello-world",
             "edition": "en",

@@ -7,9 +7,9 @@ from typing import get_args
 import anki.lang
 import pytest
 
-from deckdock_addon import engine, strings
-from deckdock_addon.sources import SourceError
-from deckdock_addon.store import Subscription
+from engrami_addon import engine, strings
+from engrami_addon.sources import SourceError
+from engrami_addon.store import Subscription
 
 # Every code `sources.py` raises (a test below checks this list against the source).
 SOURCE_CODES = (
@@ -86,7 +86,7 @@ def test_source_codes_match_the_codes_raised_by_sources() -> None:
     import inspect
     import re
 
-    from deckdock_addon import sources
+    from engrami_addon import sources
 
     raised = set(re.findall(r'SourceError\(\s*"([a-z_]+)"', inspect.getsource(sources)))
     assert raised <= set(SOURCE_CODES)
@@ -122,9 +122,9 @@ def test_version_text() -> None:
 
 def test_undo_label(monkeypatch: pytest.MonkeyPatch) -> None:
     _set_language(monkeypatch, "de")
-    assert strings.undo_label("Deck") == "DeckDock: update Deck"
+    assert strings.undo_label("Deck") == "Engrami: update Deck"
     _set_language(monkeypatch, "fr")
-    assert strings.undo_label("Deck") == "DeckDock : mise à jour de Deck"
+    assert strings.undo_label("Deck") == "Engrami : mise à jour de Deck"
 
 
 @pytest.mark.parametrize(
@@ -164,25 +164,25 @@ def test_account_retry_later_copy(lang: str, expected: str) -> None:
         (
             "fr",
             1,
-            "1 nouveau deck installé depuis DeckDock",
+            "1 nouveau deck installé depuis Engrami",
             "1 deck retiré de vos suivis (vos cartes restent)",
         ),
         (
             "fr",
             3,
-            "3 nouveaux decks installés depuis DeckDock",
+            "3 nouveaux decks installés depuis Engrami",
             "3 decks retirés de vos suivis (vos cartes restent)",
         ),
         (
             "en",
             1,
-            "1 new deck installed from DeckDock",
+            "1 new deck installed from Engrami",
             "1 deck removed from your follows (your cards stay)",
         ),
         (
             "en",
             2,
-            "2 new decks installed from DeckDock",
+            "2 new decks installed from Engrami",
             "2 decks removed from your follows (your cards stay)",
         ),
     ],

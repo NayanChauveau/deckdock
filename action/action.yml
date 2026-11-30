@@ -1,5 +1,5 @@
-name: DeckDock
-description: Check a compiled deckdock/1 dist, or publish it to a DeckDock hub.
+name: Engrami
+description: Check a compiled engrami/1 dist, or publish it to a Engrami hub.
 author: NayanChauveau
 branding:
   icon: package
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   command:
-    description: "DeckDock command to run: check (default) or publish."
+    description: "Engrami command to run: check (default) or publish."
     required: false
     default: check
   path:
@@ -15,15 +15,15 @@ inputs:
     required: false
     default: dist
   hub-url:
-    description: "Base URL of the DeckDock hub. Required for publish (the DECKDOCK_TOKEN environment variable is required too)."
+    description: "Base URL of the Engrami hub. Required for publish (the ENGRAMI_TOKEN environment variable is required too)."
     required: false
     default: ""
   max-bytes:
     description: "publish only: largest archive sent to the hub, in bytes (default 104857600, the hub's default upload limit). A larger edition fails before anything is sent."
     required: false
     default: "104857600"
-  deckdock-ref:
-    description: "Git ref of NayanChauveau/deckdock to install the CLI from. Empty means the ref this action was called with. Use 'local' to install the CLI from the checkout next to this action (monorepo CI)."
+  engrami-ref:
+    description: "Git ref of NayanChauveau/engrami to install the CLI from. Empty means the ref this action was called with. Use 'local' to install the CLI from the checkout next to this action (monorepo CI)."
     required: false
     default: ""
 
@@ -32,34 +32,34 @@ runs:
   steps:
     - uses: astral-sh/setup-uv@v5
 
-    - name: Run deckdock
+    - name: Run engrami
       shell: bash
       env:
         DD_COMMAND: ${{ inputs.command }}
         DD_PATH: ${{ inputs.path }}
         DD_HUB_URL: ${{ inputs.hub-url }}
         DD_MAX_BYTES: ${{ inputs.max-bytes }}
-        DD_INPUT_REF: ${{ inputs.deckdock-ref }}
+        DD_INPUT_REF: ${{ inputs.engrami-ref }}
         DD_ACTION_REF: ${{ github.action_ref }}
         DD_ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
 
         if [ "$DD_COMMAND" = "publish" ]; then
-          DECKDOCK_HUB_URL="$DD_HUB_URL" DECKDOCK_PATH="$DD_PATH" DECKDOCK_MAX_BYTES="$DD_MAX_BYTES" python3 "$DD_ACTION_PATH/publish.py"
+          ENGRAMI_HUB_URL="$DD_HUB_URL" ENGRAMI_PATH="$DD_PATH" ENGRAMI_MAX_BYTES="$DD_MAX_BYTES" python3 "$DD_ACTION_PATH/publish.py"
           exit $?
         fi
 
         REF="${DD_INPUT_REF:-$DD_ACTION_REF}"
         if [ -z "$REF" ]; then
-          echo "::error::Cannot determine which DeckDock version to install: github.action_ref is empty and no deckdock-ref input was given. Set deckdock-ref (a tag, branch or SHA, or 'local')."
+          echo "::error::Cannot determine which Engrami version to install: github.action_ref is empty and no engrami-ref input was given. Set engrami-ref (a tag, branch or SHA, or 'local')."
           exit 1
         fi
 
         if [ "$REF" = "local" ]; then
           SOURCE="$DD_ACTION_PATH/../cli"
         else
-          SOURCE="git+https://github.com/NayanChauveau/deckdock@${REF}#subdirectory=cli"
+          SOURCE="git+https://github.com/NayanChauveau/engrami@${REF}#subdirectory=cli"
         fi
 
         case "$DD_COMMAND" in
@@ -70,4 +70,4 @@ runs:
             ;;
         esac
 
-        uvx --from "$SOURCE" deckdock "${ARGS[@]}"
+        uvx --from "$SOURCE" engrami "${ARGS[@]}"
