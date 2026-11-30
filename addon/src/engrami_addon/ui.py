@@ -15,7 +15,7 @@ import traceback
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -27,8 +27,10 @@ from aqt.operations import CollectionOp, QueryOp
 from aqt.qt import (
     QAbstractItemView,
     QAction,
+    QComboBox,
     QDesktopServices,
     QDialog,
+    QFont,
     QHBoxLayout,
     QHeaderView,
     QLabel,
@@ -66,7 +68,7 @@ from .adapter import (
     download_update,
     preview_plan,
 )
-from .engine import Plan, Skipped, summary_lines
+from .engine import Choice, Conflict, Plan, Skipped, conflict_rows, summary_lines
 from .follow_store import FollowState, FollowStore
 from .follow_sync import (
     RemoteFollow,
@@ -130,6 +132,8 @@ class Review:
     sub: Subscription
     plan: Plan | None
     error: str | None
+    # The user's choice for each note changed on both sides (none: keep mine).
+    choices: dict[str, Choice] = field(default_factory=dict[str, Choice])
 
     @property
     def applicable(self) -> bool:
@@ -237,6 +241,19 @@ def clears_undo(plan: Plan) -> bool:
     return any(
         a.change == "create" and a.anki_id is not None for a in plan.notetype_actions
     )
+
+
+def choices_with_defaults(review: Review) -> dict[str, Choice]:
+    """The choice for each conflict of the review; keeping mine when none was made."""
+    if review.plan is None:
+        return {}
+    return {c.guid: review.choices.get(c.guid, "mine") for c in review.plan.conflicts}
+
+
+def other_skipped(plan: Plan) -> tuple[Skipped, ...]:
+    """The skipped notes that are not conflicts (those have their own list)."""
+    conflicts = {c.guid for c in plan.conflicts}
+    return tuple(s for s in plan.skipped if s.guid not in conflicts)
 
 
 def section_lines(review: Review, lang: str) -> list[str]:
@@ -716,6 +733,7 @@ def _apply_next(
     review, rest = todo[0], todo[1:]
     sub = review.sub
     confirmed = review.needs_full_sync
+    choices = choices_with_defaults(review)
     transport = _transport(epoch)
     profile_dir = _profile_dir()
     label = strings.undo_label(sub.name)
@@ -728,6 +746,7 @@ def _apply_next(
             profile_dir=profile_dir,
             confirmed_full_sync=confirmed,
             undo_label=label,
+            choices=choices,
         )
         return _Applied(new_sub, plan, apply_changes())
 
@@ -855,11 +874,13 @@ class ManagerDialog(QDialog):
         self.apply_button = QPushButton(strings.APPLY)
         self.open_button = QPushButton(strings.OPEN_SOURCE)
         self.remove_button = QPushButton(strings.REMOVE)
+        self.release_button = QPushButton(strings.text("PROTECTED_RELEASE"))
         qconnect(self.add_button.clicked, self._add)
         qconnect(self.check_button.clicked, self._check)
         qconnect(self.apply_button.clicked, self._apply)
         qconnect(self.open_button.clicked, self._open_source)
         qconnect(self.remove_button.clicked, self._remove)
+        qconnect(self.release_button.clicked, self._release_protected)
 
         buttons = QVBoxLayout()
         for button in self._buttons():
@@ -915,6 +936,7 @@ class ManagerDialog(QDialog):
             self.apply_button,
             self.open_button,
             self.remove_button,
+            self.release_button,
         )
 
     def update_buttons(self) -> None:
@@ -924,6 +946,7 @@ class ManagerDialog(QDialog):
             self.check_button,
             self.apply_button,
             self.remove_button,
+            self.release_button,
         ):
             button.setEnabled(enabled)
         self.sync_button.setEnabled(_sync_enabled())
@@ -988,6 +1011,20 @@ class ManagerDialog(QDialog):
         sub = self._one_selected()
         if sub is not None:
             openLink(sub.source_url)
+
+    def _release_protected(self) -> None:
+        """The selected subscriptions' protected notes follow the author again."""
+        if _busy:
+            return
+        chosen = self._selected_subscriptions()
+        if not chosen:
+            _info(strings.NO_SELECTION, parent=self, title=strings.WINDOW_TITLE)
+            return
+        count = sum(len(s.protected) for s in chosen)
+        for sub in chosen:
+            _update_subscription(sub.id, lambda s: replace(s, protected=()))
+        tooltip(strings.text("PROTECTED_RELEASED").format(count=count), parent=self)
+        self.refresh()
 
     def _remove(self) -> None:
         if _busy:
@@ -1093,24 +1130,27 @@ class SummaryDialog(QDialog):
         text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         layout.addWidget(text)
         plan = review.plan
-        if plan is not None and plan.blocked is None and plan.skipped:
+        if plan is not None and plan.blocked is None and plan.conflicts:
+            layout.addWidget(self._conflicts(review, plan.conflicts))
+        skipped_notes = () if plan is None else other_skipped(plan)
+        if plan is not None and plan.blocked is None and skipped_notes:
             toggle = QToolButton()
             toggle.setText(
-                strings.text("SKIPPED_TOGGLE").format(count=len(plan.skipped))
+                strings.text("SKIPPED_TOGGLE").format(count=len(skipped_notes))
             )
             toggle.setCheckable(True)
             toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
             toggle.setArrowType(Qt.ArrowType.RightArrow)
             skipped = QListWidget()
             skipped.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-            for note in plan.skipped:
+            for note in skipped_notes:
                 label = f"{note.preview} — {strings.skip_text(note.reason)}"
                 item = QListWidgetItem(label)
                 item.setData(Qt.ItemDataRole.UserRole, browsable_guid(note))
                 skipped.addItem(item)
             browse = QPushButton(strings.OPEN_IN_BROWSER)
             # Notes deleted by the user have nothing to show in the Browser.
-            browsable = any(browsable_guid(n) is not None for n in plan.skipped)
+            browsable = any(browsable_guid(n) is not None for n in skipped_notes)
             skipped.setVisible(False)
             browse.setVisible(False)
 
@@ -1128,6 +1168,100 @@ class SummaryDialog(QDialog):
             layout.addWidget(browse)
             self._lists.append((skipped, review))
         return box
+
+    def _conflicts(self, review: Review, conflicts: tuple[Conflict, ...]) -> QWidget:
+        """The notes changed by the user and by the author, each with its choice."""
+        box = QWidget()
+        layout = QVBoxLayout(box)
+        layout.setContentsMargins(0, 0, 0, 0)
+        toggle = QToolButton()
+        toggle.setText(strings.text("CONFLICTS_TOGGLE").format(count=len(conflicts)))
+        toggle.setCheckable(True)
+        toggle.setChecked(True)
+        toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        toggle.setArrowType(Qt.ArrowType.DownArrow)
+        notes = QWidget()
+        rows = QVBoxLayout(notes)
+        for conflict in conflicts:
+            rows.addWidget(self._conflict(review, conflict))
+
+        def toggled(checked: bool) -> None:
+            toggle.setArrowType(
+                Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow
+            )
+            notes.setVisible(checked)
+
+        qconnect(toggle.toggled, toggled)
+        layout.addWidget(toggle)
+        layout.addWidget(notes)
+        return box
+
+    def _conflict(self, review: Review, conflict: Conflict) -> QWidget:
+        row = QWidget()
+        layout = QVBoxLayout(row)
+        line = QHBoxLayout()
+        label = QLabel(conflict.preview)
+        label.setWordWrap(True)
+        choice = QComboBox()
+        options: tuple[tuple[str, Choice], ...] = (
+            (strings.text("CHOICE_MINE"), "mine"),
+            (strings.text("CHOICE_NEW"), "new"),
+            (strings.text("CHOICE_NEVER"), "never"),
+        )
+        for text, value in options:
+            choice.addItem(text, value)
+        current = review.choices.get(conflict.guid, "mine")
+        choice.setCurrentIndex([v for _, v in options].index(current))
+
+        def chosen(index: int) -> None:
+            review.choices[conflict.guid] = options[index][1]
+
+        qconnect(choice.currentIndexChanged, chosen)
+        compare = QToolButton()
+        compare.setText(strings.text("COMPARE"))
+        compare.setCheckable(True)
+        table = self._comparison(conflict)
+        table.setVisible(False)
+        qconnect(compare.toggled, table.setVisible)
+        line.addWidget(label, 1)
+        line.addWidget(compare)
+        line.addWidget(choice)
+        layout.addLayout(line)
+        layout.addWidget(table)
+        return row
+
+    @staticmethod
+    def _comparison(conflict: Conflict) -> QTableWidget:
+        """Field, my version, new version; the fields that differ in bold."""
+        rows = conflict_rows(conflict)
+        table = QTableWidget(len(rows), 3)
+        table.setHorizontalHeaderLabels(
+            [
+                strings.text("FIELD_COLUMN"),
+                strings.text("MINE_COLUMN"),
+                strings.text("NEW_COLUMN"),
+            ]
+        )
+        table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        table.setWordWrap(True)
+        vertical = table.verticalHeader()
+        if vertical is not None:
+            vertical.hide()
+        header = table.horizontalHeader()
+        if header is not None:
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+            header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+            header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        for index, (name, mine, new, differs) in enumerate(rows):
+            for column, value in enumerate((name, mine, new)):
+                item = QTableWidgetItem(value)
+                if differs:
+                    font = QFont(item.font())
+                    font.setBold(True)
+                    item.setFont(font)
+                table.setItem(index, column, item)
+        table.resizeRowsToContents()
+        return table
 
     def _open_in_browser(self, skipped: QListWidget) -> None:
         items = skipped.selectedItems() or [

@@ -286,3 +286,37 @@ def test_startup_identity_decision_clears_only_an_invalid_token_without_message(
     assert identity_decision(None, network_error=False) == "clear"
     assert identity_decision(None, network_error=True) == "keep"
     assert identity_decision("demo", network_error=False) == "update"
+
+
+def _conflict_review() -> ui.Review:
+    from tests.test_engine import (
+        local_note,
+        local_state,
+        make_deck,
+        make_sub,
+        note,
+        rec,
+    )
+
+    plan = engine.make_plan(
+        make_deck([note("g1", back="new"), note("g2", back="new")]),
+        make_sub({"g1": rec(), "g2": rec()}),
+        local_state([local_note("g1", front="mine", note_id=1)]),
+    )
+    return ui.Review(make_sub(), plan, None)
+
+
+def test_review_choices_default_to_keeping_my_version() -> None:
+    review = _conflict_review()
+    assert review.choices == {}
+    assert ui.choices_with_defaults(review) == {"g1": "mine"}
+    review.choices["g1"] = "new"
+    assert ui.choices_with_defaults(review) == {"g1": "new"}
+
+
+def test_conflicts_are_not_listed_again_among_skipped_notes() -> None:
+    review = _conflict_review()
+    assert review.plan is not None
+    # g1 is a conflict, g2 was deleted by the user.
+    assert [s.guid for s in review.plan.skipped] == ["g1", "g2"]
+    assert [s.guid for s in ui.other_skipped(review.plan)] == ["g2"]
