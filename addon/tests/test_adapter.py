@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -31,8 +30,8 @@ from engrami_addon.adapter import (
 )
 from engrami_addon.engine import (
     DELETED_TAG,
-    Choice,
     RECEIVED_MISSING,
+    Choice,
     Plan,
     make_plan,
     summary_lines,
