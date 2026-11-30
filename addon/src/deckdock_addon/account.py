@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from deckdock_addon import strings
 from deckdock_addon.account_security import AccountError, check_hub_url
+from deckdock_addon.follow_sync import RemoteFollow, is_hub_address, normalize_address
 from deckdock_addon.sources import account_transport
 
 Transport = Callable[
@@ -23,7 +24,9 @@ __all__ = [
     "PollResult",
     "Transport",
     "check_hub_url",
+    "delete_follow",
     "device_name",
+    "list_follows",
     "poll_once",
     "revoke",
     "start_authorization",
@@ -33,6 +36,7 @@ __all__ = [
 MAX_RESPONSE_BYTES = 65536
 TOKEN_PATTERN = re.compile(r"^dda_[A-Za-z0-9_-]{43}$")
 CODE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{43}$")
+REVISION_PATTERN = re.compile(r"^[\x21\x23-\x7e]{1,256}$")
 USER_CODE_PATTERN = re.compile(
     r"^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$"
 )
@@ -73,10 +77,16 @@ def _request(
     *,
     token: str | None = None,
     data: object = None,
+    extra_headers: dict[str, str] | None = None,
+    not_modified_ok: bool = False,
 ) -> tuple[int, bytes]:
     if check_hub_url(hub_url) is not None:
         raise AccountError("insecure_url")
-    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    headers = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        **(extra_headers or {}),
+    }
     if token is not None:
         if not TOKEN_PATTERN.fullmatch(token):
             raise AccountError("bad_response")
@@ -90,6 +100,8 @@ def _request(
         raise
     except Exception:  # noqa: BLE001 - never expose a transport exception containing credentials
         raise AccountError("network") from None
+    if status == 304 and not_modified_ok:
+        return status, b""
     if 300 <= status < 400:
         raise AccountError("redirect")
     if status >= 500:
@@ -212,6 +224,106 @@ def revoke(hub_url: str, token: str, transport: Transport = account_transport) -
         hub_url, "/api/anki/revoke", "POST", transport, token=token
     )
     if status not in {204, 401}:
+        raise AccountError("rate_limited" if status == 429 else "bad_response")
+
+
+def _follow(item: object, hub_url: str) -> RemoteFollow | None:
+    """One follow of the list; None for an address that is not an edition of this hub."""
+    if not isinstance(item, dict):
+        raise AccountError("bad_response")
+    data = cast(dict[str, object], item)
+    address, deck_id, edition, name, state = (
+        data.get("address"),
+        data.get("deck_id"),
+        data.get("edition"),
+        data.get("name"),
+        data.get("state"),
+    )
+    if (
+        not isinstance(address, str)
+        or not isinstance(deck_id, str)
+        or not isinstance(edition, str)
+        or not isinstance(name, str)
+        or len(name) > 1024
+        or state not in {"available", "withdrawn"}
+    ):
+        raise AccountError("bad_response")
+    if any(ord(c) <= 32 or ord(c) == 127 for c in address):
+        return None
+    try:
+        if not is_hub_address(address, hub_url):
+            return None
+        normalized = normalize_address(address)
+    except ValueError:
+        return None
+    return RemoteFollow(
+        normalized,
+        deck_id,
+        edition,
+        name,
+        "available" if state == "available" else "withdrawn",
+    )
+
+
+def list_follows(
+    hub_url: str,
+    token: str,
+    transport: Transport = account_transport,
+    revision: str | None = None,
+) -> tuple[list[RemoteFollow], str] | None:
+    """The account's follows and their revision; None when `revision` is still current (304).
+
+    A 401 raises `AccountError("unauthorized")`. An address outside this hub is dropped.
+    """
+    extra = (
+        {"If-None-Match": f'"{revision}"'}
+        if revision is not None and REVISION_PATTERN.fullmatch(revision)
+        else None
+    )
+    status, body = _request(
+        hub_url,
+        "/api/anki/follows",
+        "GET",
+        transport,
+        token=token,
+        extra_headers=extra,
+        not_modified_ok=extra is not None,
+    )
+    if status == 304:
+        return None
+    if status == 401:
+        raise AccountError("unauthorized")
+    if status == 429:
+        raise AccountError("rate_limited")
+    if status != 200:
+        raise AccountError("bad_response")
+    data = _object(body)
+    items, new_revision = data.get("follows"), data.get("revision")
+    if (
+        not isinstance(items, list)
+        or not isinstance(new_revision, str)
+        or not REVISION_PATTERN.fullmatch(new_revision)
+    ):
+        raise AccountError("bad_response")
+    follows = [_follow(item, hub_url) for item in cast(list[object], items)]
+    return [f for f in follows if f is not None], new_revision
+
+
+def delete_follow(
+    hub_url: str, token: str, address: str, transport: Transport = account_transport
+) -> None:
+    """Stop following `address` on the account (idempotent: absent is fine)."""
+    status, _body = _request(
+        hub_url,
+        "/api/anki/follows",
+        "DELETE",
+        transport,
+        token=token,
+        data={"address": address},
+    )
+    if status == 401:
+        raise AccountError("unauthorized")
+    if status not in {200, 204, 404}:
         raise AccountError("rate_limited" if status == 429 else "bad_response")
 
 

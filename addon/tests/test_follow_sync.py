@@ -5,9 +5,12 @@ import pytest
 from deckdock_addon.follow_sync import (
     RemoteFollow,
     SyncPlan,
+    hub_addresses,
     is_hub_address,
     normalize_address,
     plan_sync,
+    should_sync,
+    without_pending,
 )
 from deckdock_addon.store import Subscription
 
@@ -121,3 +124,33 @@ def test_normalize_address() -> None:
 )
 def test_is_hub_address(url: str, expected: bool) -> None:
     assert is_hub_address(url, HUB) is expected
+
+
+@pytest.mark.parametrize(
+    ("hub", "connected", "busy", "running", "expected"),
+    [
+        (HUB, True, False, False, True),
+        ("", True, False, False, False),
+        (HUB, False, False, False, False),
+        (HUB, True, True, False, False),
+        (HUB, True, False, True, False),
+    ],
+)
+def test_should_sync(
+    hub: str, connected: bool, busy: bool, running: bool, expected: bool
+) -> None:
+    assert should_sync(hub, connected=connected, busy=busy, running=running) is expected
+
+
+def test_pending_removals_are_not_installed_again() -> None:
+    remote = [_remote(A), _remote(B, edition="en")]
+    kept = without_pending(
+        remote, frozenset({"https://DECKDOCK.example/d/demo/verbs/fr"})
+    )
+    assert kept == [remote[1]]
+    assert plan_sync(kept, [], HUB, frozenset()).to_install == (remote[1],)
+
+
+def test_hub_addresses_keeps_only_hub_editions() -> None:
+    subs = [_sub(A, "a"), _sub("https://github.com/acme/cards", "g")]
+    assert hub_addresses(subs, HUB) == frozenset({A})

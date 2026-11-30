@@ -80,3 +80,28 @@ def plan_sync(
         and address in known_normalized
     )
     return SyncPlan(tuple(to_install.values()), to_unsubscribe)
+
+
+def should_sync(hub_url: str, *, connected: bool, busy: bool, running: bool) -> bool:
+    """A sync needs a hub and a connected profile; a busy add-on postpones it."""
+    return bool(hub_url) and connected and not busy and not running
+
+
+def without_pending(
+    remote: Sequence[RemoteFollow], pending: frozenset[str]
+) -> list[RemoteFollow]:
+    """The account's follows, minus those removed in Anki whose DELETE is still pending.
+
+    Without this, a removal made offline would be installed again at the next sync.
+    """
+    gone = {normalize_address(a) for a in pending}
+    return [f for f in remote if normalize_address(f.address) not in gone]
+
+
+def hub_addresses(subs: Sequence[Subscription], hub_url: str) -> frozenset[str]:
+    """The normalized addresses of the subscriptions that are editions of this hub."""
+    return frozenset(
+        normalize_address(s.source_url)
+        for s in subs
+        if is_hub_address(s.source_url, hub_url)
+    )

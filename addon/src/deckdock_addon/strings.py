@@ -20,6 +20,14 @@ FR: dict[str, str] = {
     "ACCOUNT_ERROR": "Impossible de se connecter à DeckDock. Vérifiez l’adresse du hub dans la configuration et réessayez.",
     "ACCOUNT_STORAGE_ERROR": "Impossible d’enregistrer ou d’effacer la connexion dans ce profil. Vérifiez les droits et l’espace disque.",
     "ACCOUNT_BUSY": "Connexion en cours…",
+    "SYNC_NOW": "Synchroniser maintenant",
+    "SYNC_BUSY": "Synchronisation…",
+    "SYNC_INSTALLED_ONE": "1 nouveau deck installé depuis DeckDock",
+    "SYNC_INSTALLED_MANY": "{count} nouveaux decks installés depuis DeckDock",
+    "SYNC_REMOVED_ONE": "1 deck retiré de vos suivis (vos cartes restent)",
+    "SYNC_REMOVED_MANY": "{count} decks retirés de vos suivis (vos cartes restent)",
+    "SYNC_UP_TO_DATE": "Vos decks suivis sont à jour.",
+    "SYNC_ERROR": "Impossible de synchroniser vos decks suivis. Réessayez plus tard.",
     "MENU": "DeckDock",
     "WINDOW_TITLE": "DeckDock",
     "COLUMN_DECK": "Deck",
@@ -130,6 +138,14 @@ EN: dict[str, str] = {
     "ACCOUNT_ERROR": "Could not connect to DeckDock. Check the hub address in the configuration and try again.",
     "ACCOUNT_STORAGE_ERROR": "Could not save or remove the connection in this profile. Check permissions and available disk space.",
     "ACCOUNT_BUSY": "Connecting…",
+    "SYNC_NOW": "Sync now",
+    "SYNC_BUSY": "Syncing…",
+    "SYNC_INSTALLED_ONE": "1 new deck installed from DeckDock",
+    "SYNC_INSTALLED_MANY": "{count} new decks installed from DeckDock",
+    "SYNC_REMOVED_ONE": "1 deck removed from your follows (your cards stay)",
+    "SYNC_REMOVED_MANY": "{count} decks removed from your follows (your cards stay)",
+    "SYNC_UP_TO_DATE": "Your followed decks are up to date.",
+    "SYNC_ERROR": "Could not sync your followed decks. Try again later.",
     "MENU": "DeckDock",
     "WINDOW_TITLE": "DeckDock",
     "COLUMN_DECK": "Deck",
@@ -290,3 +306,15 @@ def removal_message(names: list[str]) -> str:
     if len(names) == 1:
         return text("REMOVE_ONE").format(name=names[0])
     return text("REMOVE_MANY")
+
+
+def installed_notice(count: int, lang: str | None = None) -> str:
+    if count == 1:
+        return text("SYNC_INSTALLED_ONE", lang)
+    return text("SYNC_INSTALLED_MANY", lang).format(count=count)
+
+
+def removed_notice(count: int, lang: str | None = None) -> str:
+    if count == 1:
+        return text("SYNC_REMOVED_ONE", lang)
+    return text("SYNC_REMOVED_MANY", lang).format(count=count)

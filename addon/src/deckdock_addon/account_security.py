@@ -12,7 +12,14 @@ class AccountError(Exception):
         self.code: str = (
             code
             if code
-            in {"network", "bad_response", "insecure_url", "redirect", "rate_limited"}
+            in {
+                "network",
+                "bad_response",
+                "insecure_url",
+                "redirect",
+                "rate_limited",
+                "unauthorized",
+            }
             else "bad_response"
         )
         super().__init__(self.code)

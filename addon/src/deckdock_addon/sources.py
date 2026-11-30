@@ -356,6 +356,8 @@ def account_transport(
             response = cast(RawResponse, cast(object, exc))
         try:
             status = response.status
+            if status == 304:  # If-None-Match matched: no body, nothing to follow
+                return status, {}, b""
             if 300 <= status < 400:
                 raise AccountError("redirect")
             response_headers = _lower(response.headers)
