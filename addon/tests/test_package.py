@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import shutil
 import tomllib
 import zipfile
@@ -70,3 +71,16 @@ def test_package_contains_addon_files_only(tmp_path: Path) -> None:
         assert parts[-1] != "meta.json"
         assert not parts[-1].startswith("_engrami_")
         assert not name.startswith("engrami_addon/")
+
+
+def test_package_points_to_engrami_app(tmp_path: Path) -> None:
+    script = _load_package_script()
+    build = cast(Callable[..., Path], getattr(script, "build"))  # noqa: B009
+    out = build(tmp_path / "dist")
+    with zipfile.ZipFile(out) as zf:
+        config = cast(dict[str, object], json.loads(zf.read("config.json")))
+    assert config["hub_url"] == "https://engrami.app"
+    project = cast(
+        dict[str, str], tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    )
+    assert project["version"] == "1.0.0"
