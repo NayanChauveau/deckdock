@@ -529,3 +529,13 @@ def test_legacy_deckdock_format_is_still_read():
     data = minimal()
     data["format"] = "deckdock/1"
     assert messages(data) == ""
+
+
+def test_svg_fragment_references_are_not_media():
+    """url(#arrow) in an inline SVG points inside the note, not to a media file."""
+    data = minimal()
+    note = cast(list[dict[str, object]], data["notes"])[0]
+    fields = cast(dict[str, str], note["fields"])
+    first = next(iter(fields))
+    fields[first] = '<svg><path marker-end="url(#arrow)" fill="url(\'#grad\')"/></svg>'
+    assert messages(data) == ""
