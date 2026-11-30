@@ -1,6 +1,6 @@
 [project]
 name = "engrami"
-version = "0.3.0"
+version = "0.4.0"
 description = "Reference checker and Python library for the engrami/1 Anki deck format"
 license = "MIT"
 requires-python = ">=3.13"
