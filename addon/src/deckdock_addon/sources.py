@@ -19,7 +19,12 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from deckdock.format import MAX_MEDIA_BYTES, CompiledDeck, MediaEntry, check_deck
 
-from deckdock_addon.account_security import AccountError, check_hub_url
+from deckdock_addon.account_security import (
+    AccountError,
+    check_hub_url,
+    is_local_http,
+    is_secure_url,
+)
 
 USER_AGENT = "DeckDock"
 TIMEOUT_SECONDS = 30
@@ -81,7 +86,7 @@ def _raw_base(owner: str, repo: str) -> str:
 def parse_source(text: str) -> Source:
     url = text.strip()
     parts = urlsplit(url)
-    if parts.scheme != "https" or not parts.hostname or parts.query or parts.fragment:
+    if not is_secure_url(url) or not parts.hostname or parts.query or parts.fragment:
         raise SourceError("invalid_url", url)
     if parts.hostname.lower() in _GITHUB_HOSTS:
         segments = [s for s in parts.path.split("/") if s]
@@ -168,8 +173,9 @@ def _read_capped(response: RawResponse, max_bytes: int) -> bytes:
         chunks.append(block)
 
 
-def _require_https(url: str, code: str) -> None:
-    if urlsplit(url).scheme != "https":
+def _require_https(url: str, code: str, *, local: bool = False) -> None:
+    """https only; with `local`, http to localhost / 127.0.0.1 / ::1 too (development hub)."""
+    if not (urlsplit(url).scheme == "https" or (local and is_local_http(url))):
         raise SourceError(code, url)
 
 
@@ -180,9 +186,12 @@ def urllib_transport(
     *,
     opener: Opener = _default_opener,
 ) -> Response:
-    """GET `url` over HTTPS, following at most 5 HTTPS redirects, reading at most `max_bytes`."""
+    """GET `url` over HTTPS (or local http), following at most 5 redirects, reading at most `max_bytes`."""
     current = url
-    _require_https(current, "https_required")
+    # A local http source (development hub) may redirect within local http;
+    # an https source never redirects to http, not even to localhost.
+    local = is_local_http(url)
+    _require_https(current, "https_required", local=local)
     for _hop in range(MAX_REDIRECTS + 1):
         request = Request(
             current, headers={"User-Agent": USER_AGENT, **headers}, method="GET"
@@ -204,7 +213,7 @@ def urllib_transport(
                     current = urljoin(current, location)
                 except ValueError as exc:  # e.g. "https://[bad/x"
                     raise SourceError("redirect_rejected", location) from exc
-                _require_https(current, "redirect_rejected")
+                _require_https(current, "redirect_rejected", local=local)
                 continue
             if status == 404 or status == 304:
                 return Response(status, response_headers, b"")
