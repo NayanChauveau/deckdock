@@ -304,8 +304,9 @@ _MONTHS = {
     ),
 }
 _DATED = re.compile(
-    r"^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?Z)?"
+    r"^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?Z)?(?:\+(.+))?$"
 )
+_COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
 
 
 def version_label(
@@ -319,19 +320,20 @@ def version_label(
     match = _DATED.match(version)
     if not match:
         return version
-    year, month, day, hour, minute = match.groups()
+    year, month, day, hour, minute, suffix = match.groups()
     if not 1 <= int(month) <= 12:
         return version
     code = "fr" if (lang or language()) == "fr" else "en"
     name = _MONTHS[code][int(month) - 1]
     date = f"{int(day)} {name} {year}" if code == "fr" else f"{name} {int(day)}, {year}"
     if with_time and hour is not None:
-        return (
+        date = (
             f"{date}, {hour}:{minute}"
             if code == "fr"
             else f"{date}, {hour}:{minute} UTC"
         )
-    return date
+    # A version number after « + » is kept (`+v0.1.3`), a commit id is not.
+    return f"{date} · {suffix}" if suffix and not _COMMIT.match(suffix) else date
 
 
 def version_text(sub: Subscription) -> str:
