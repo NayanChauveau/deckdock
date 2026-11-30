@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from engrami_addon.store import Subscription
 
 FR: dict[str, str] = {
@@ -271,12 +273,80 @@ def skip_text(reason: str) -> str:
     return text(key if key in FR else "ERROR")
 
 
+_MONTHS = {
+    "fr": (
+        "janv.",
+        "févr.",
+        "mars",
+        "avr.",
+        "mai",
+        "juin",
+        "juil.",
+        "août",
+        "sept.",
+        "oct.",
+        "nov.",
+        "déc.",
+    ),
+    "en": (
+        "Jan",
+        "Feb",
+        "Mar",
+        "Apr",
+        "May",
+        "Jun",
+        "Jul",
+        "Aug",
+        "Sep",
+        "Oct",
+        "Nov",
+        "Dec",
+    ),
+}
+_DATED = re.compile(
+    r"^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?Z)?"
+)
+
+
+def version_label(
+    version: str, lang: str | None = None, *, with_time: bool = False
+) -> str:
+    """A readable date for a version that starts with one (CI versions: `2026-11-30T09:12:33Z+abc1234`).
+
+    "30 nov. 2026" (fr) or "Nov 30, 2026" (en), with the UTC time when asked; any other version
+    string is shown as it is (versions are opaque).
+    """
+    match = _DATED.match(version)
+    if not match:
+        return version
+    year, month, day, hour, minute = match.groups()
+    if not 1 <= int(month) <= 12:
+        return version
+    code = "fr" if (lang or language()) == "fr" else "en"
+    name = _MONTHS[code][int(month) - 1]
+    date = f"{int(day)} {name} {year}" if code == "fr" else f"{name} {int(day)}, {year}"
+    if with_time and hour is not None:
+        return (
+            f"{date}, {hour}:{minute}"
+            if code == "fr"
+            else f"{date}, {hour}:{minute} UTC"
+        )
+    return date
+
+
 def version_text(sub: Subscription) -> str:
-    if sub.installed_version and sub.available_version:
-        if sub.installed_version == sub.available_version:
-            return sub.installed_version
-        return f"{sub.installed_version} → {sub.available_version}"
-    return sub.installed_version or sub.available_version or "—"
+    installed, available = sub.installed_version, sub.available_version
+    if installed and available:
+        if installed == available:
+            return version_label(installed)
+        # Two versions of the same day only differ by their time.
+        same_day = version_label(installed) == version_label(available)
+        return (
+            f"{version_label(installed, with_time=same_day)} → "
+            f"{version_label(available, with_time=same_day)}"
+        )
+    shown = installed or available
+    return version_label(shown) if shown else "—"
 
 
 def has_update(sub: Subscription) -> bool:

@@ -192,3 +192,33 @@ def test_sync_notices_are_pluralized(
 ) -> None:
     assert strings.installed_notice(count, lang) == installed
     assert strings.removed_notice(count, lang) == removed
+
+
+def test_version_label_shows_a_readable_date() -> None:
+    ci = "2026-11-30T09:12:33Z+abc1234"
+    assert strings.version_label(ci, "fr") == "30 nov. 2026"
+    assert strings.version_label(ci, "en") == "Nov 30, 2026"
+    assert strings.version_label(ci, "fr", with_time=True) == "30 nov. 2026, 09:12"
+    assert strings.version_label("2026-02-05", "fr") == "5 févr. 2026"
+    # Any other version is shown as it is.
+    for opaque in ("v0.1.15", "2026-13-01T00:00:00Z", "local", ""):
+        assert strings.version_label(opaque, "fr") == opaque
+
+
+def test_version_text_with_dated_versions(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(strings, "language", lambda: "fr")
+    a, b = "2026-11-30T09:12:33Z+aaa", "2026-11-30T14:05:00Z+bbb"
+    assert (
+        strings.version_text(_sub(installed_version=a, available_version=a))
+        == "30 nov. 2026"
+    )
+    # Same day: the time tells them apart.
+    assert (
+        strings.version_text(_sub(installed_version=a, available_version=b))
+        == "30 nov. 2026, 09:12 → 30 nov. 2026, 14:05"
+    )
+    later = "2026-12-02T08:00:00Z+ccc"
+    assert (
+        strings.version_text(_sub(installed_version=a, available_version=later))
+        == "30 nov. 2026 → 2 déc. 2026"
+    )
